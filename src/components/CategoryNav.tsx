@@ -10,7 +10,7 @@ const CATEGORIES: { id: ToolCategory; label: string }[] = [
   { id: 'all', label: 'Semua Fitur' },
   { id: 'page-ops', label: 'Operasi Halaman' },
   { id: 'convert', label: 'Optimasi & Konversi' },
-  { id: 'security', label: 'Keamanan & Pratinjau' },
+  { id: 'security', label: 'Pratinjau' },
 ];
 
 export const CategoryNav: React.FC<CategoryNavProps> = ({
@@ -18,11 +18,13 @@ export const CategoryNav: React.FC<CategoryNavProps> = ({
   onSelectCategory,
 }) => {
   return (
-    <nav className="category-nav" aria-label="Kategori Tools">
+    <nav className="category-nav" aria-label="Kategori alat">
       {CATEGORIES.map((cat) => (
         <button
           key={cat.id}
+          type="button"
           className={`category-tab ${activeCategory === cat.id ? 'active' : ''}`}
+          aria-pressed={activeCategory === cat.id}
           onClick={() => onSelectCategory(cat.id)}
         >
           {cat.label}

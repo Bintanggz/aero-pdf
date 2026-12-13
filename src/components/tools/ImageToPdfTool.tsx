@@ -84,7 +84,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onPreviewPdf, on
           {files.length > 0 && (
             <div className="options-panel">
               <h3 className="options-title">
-                <ImageIcon size={18} /> Format & Tata Letak Halaman PDF
+                <ImageIcon size={16} /> Format & Tata Letak Halaman PDF
               </h3>
 
               {/* Page Size */}
@@ -92,18 +92,21 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onPreviewPdf, on
                 <label className="options-label">Ukuran Kertas:</label>
                 <div className="radio-pill-group">
                   <button
+                    type="button"
                     className={`radio-pill ${options.pageSize === 'A4' ? 'active' : ''}`}
                     onClick={() => setOptions({ ...options, pageSize: 'A4' })}
                   >
                     Standar A4
                   </button>
                   <button
+                    type="button"
                     className={`radio-pill ${options.pageSize === 'Letter' ? 'active' : ''}`}
                     onClick={() => setOptions({ ...options, pageSize: 'Letter' })}
                   >
                     US Letter
                   </button>
                   <button
+                    type="button"
                     className={`radio-pill ${options.pageSize === 'fit' ? 'active' : ''}`}
                     onClick={() => setOptions({ ...options, pageSize: 'fit' })}
                   >
@@ -118,18 +121,21 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onPreviewPdf, on
                   <label className="options-label">Orientasi Halaman:</label>
                   <div className="radio-pill-group">
                     <button
+                      type="button"
                       className={`radio-pill ${options.orientation === 'auto' ? 'active' : ''}`}
                       onClick={() => setOptions({ ...options, orientation: 'auto' })}
                     >
                       Otomatis (Sesuai Tiap Foto)
                     </button>
                     <button
+                      type="button"
                       className={`radio-pill ${options.orientation === 'portrait' ? 'active' : ''}`}
                       onClick={() => setOptions({ ...options, orientation: 'portrait' })}
                     >
                       Tegak (Portrait)
                     </button>
                     <button
+                      type="button"
                       className={`radio-pill ${options.orientation === 'landscape' ? 'active' : ''}`}
                       onClick={() => setOptions({ ...options, orientation: 'landscape' })}
                     >
@@ -144,18 +150,21 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onPreviewPdf, on
                 <label className="options-label">Margin Tepi Kertas:</label>
                 <div className="radio-pill-group">
                   <button
+                    type="button"
                     className={`radio-pill ${options.margin === 'none' ? 'active' : ''}`}
                     onClick={() => setOptions({ ...options, margin: 'none' })}
                   >
                     Tanpa Margin (Full Edge)
                   </button>
                   <button
+                    type="button"
                     className={`radio-pill ${options.margin === 'small' ? 'active' : ''}`}
                     onClick={() => setOptions({ ...options, margin: 'small' })}
                   >
                     Margin Tipis (Normal)
                   </button>
                   <button
+                    type="button"
                     className={`radio-pill ${options.margin === 'large' ? 'active' : ''}`}
                     onClick={() => setOptions({ ...options, margin: 'large' })}
                   >
@@ -169,12 +178,14 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onPreviewPdf, on
                 <label className="options-label">Penyesuaian Skala Gambar:</label>
                 <div className="radio-pill-group">
                   <button
+                    type="button"
                     className={`radio-pill ${options.fitMode === 'contain' ? 'active' : ''}`}
                     onClick={() => setOptions({ ...options, fitMode: 'contain' })}
                   >
                     Pertahankan Rasio (Tanpa Terpotong)
                   </button>
                   <button
+                    type="button"
                     className={`radio-pill ${options.fitMode === 'cover' ? 'active' : ''}`}
                     onClick={() => setOptions({ ...options, fitMode: 'cover' })}
                   >
@@ -191,7 +202,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onPreviewPdf, on
                 <div className="progress-box">
                   <div className="progress-header">
                     <span>{progress.statusText}</span>
-                    <span>{progress.percentage}%</span>
+                    <span className="progress-percent">{progress.percentage}%</span>
                   </div>
                   <div className="progress-track">
                     <div className="progress-fill" style={{ width: `${progress.percentage}%` }} />
@@ -200,6 +211,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onPreviewPdf, on
               )}
 
               <button
+                type="button"
                 className="btn-primary"
                 onClick={handleExecute}
                 disabled={isProcessing}

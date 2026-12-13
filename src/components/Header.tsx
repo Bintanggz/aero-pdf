@@ -47,10 +47,9 @@ export const Header: React.FC<HeaderProps> = ({
           tabIndex={0}
         >
           <img src="/logo.svg" alt="AeroPDF Logo" className="brand-logo" />
-          <div className="brand-text">
-            <span className="brand-title">AeroPDF</span>
-            <span className="brand-tagline">Client-Side PDF Studio</span>
-          </div>
+          <span className="brand-mark">
+            AERO<span className="brand-slash">/</span>PDF
+          </span>
         </div>
 
         {/* Quick Search */}
@@ -60,24 +59,27 @@ export const Header: React.FC<HeaderProps> = ({
             ref={searchInputRef}
             type="text"
             className="search-input"
-            placeholder="Cari fitur PDF... (Ctrl+K)"
+            placeholder="Cari alat PDF..."
+            aria-label="Cari alat PDF"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
           />
-          <span className="search-shortcut">⌘K</span>
+          <span className="search-shortcut" aria-hidden="true">Ctrl+K</span>
         </div>
 
         {/* Right Actions */}
         <div className="header-actions">
-          {/* Privacy Badge */}
-          <div className="privacy-pill" title="Pemrosesan file 100% lokal di browser Anda. Tidak ada data yang diunggah ke server!">
-            <span className="privacy-dot" />
-            <ShieldCheck size={14} />
-            <span>100% Privat</span>
-          </div>
+          <span
+            className="local-note"
+            title="Semua file diproses lokal di browser tanpa diunggah ke server."
+          >
+            <ShieldCheck size={15} />
+            Diproses di perangkat Anda
+          </span>
 
           {/* Theme Toggle */}
           <button
+            type="button"
             className="icon-btn"
             onClick={onToggleTheme}
             aria-label="Ganti mode tampilan"

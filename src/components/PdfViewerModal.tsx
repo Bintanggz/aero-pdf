@@ -192,11 +192,17 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({ url, fileName, o
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-content"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pdf-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="modal-header">
-          <h3 className="modal-title">Pratinjau Hasil Dokumen PDF</h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Tutup pratinjau">
+          <h3 id="pdf-modal-title" className="modal-title">Pratinjau Dokumen PDF</h3>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Tutup pratinjau">
             <X size={18} />
           </button>
         </div>
@@ -204,7 +210,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({ url, fileName, o
         {/* Body Canvas */}
         <div className="modal-body">
           {loadError ? (
-            <div style={{ color: 'var(--accent-rose)', padding: '32px', textAlign: 'center', fontWeight: 500 }}>
+            <div className="modal-error">
               {loadError}
             </div>
           ) : (
@@ -214,9 +220,10 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({ url, fileName, o
 
         {/* Footer Navigation */}
         <div className="modal-footer">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div className="viewer-group">
             <button
-              className="btn-secondary"
+              type="button"
+              className="btn-secondary is-compact"
               onClick={() =>
                 setViewState((prev) => {
                   const basePage = prev.url === url ? prev.currentPage : 1;
@@ -229,15 +236,15 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({ url, fileName, o
                 })
               }
               disabled={currentPage <= 1 || Boolean(loadError)}
-              style={{ padding: '6px 12px', fontSize: '0.85rem' }}
             >
               <ChevronLeft size={16} /> Sebelumnya
             </button>
-            <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>
-              Halaman {currentPage} dari {totalPages}
+            <span className="viewer-page-label">
+              Halaman <strong>{currentPage}</strong> dari {totalPages}
             </span>
             <button
-              className="btn-secondary"
+              type="button"
+              className="btn-secondary is-compact"
               onClick={() =>
                 setViewState((prev) => {
                   const basePage = prev.url === url ? prev.currentPage : 1;
@@ -250,14 +257,14 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({ url, fileName, o
                 })
               }
               disabled={currentPage >= totalPages || Boolean(loadError)}
-              style={{ padding: '6px 12px', fontSize: '0.85rem' }}
             >
               Berikutnya <ChevronRight size={16} />
             </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div className="viewer-group">
             <button
+              type="button"
               className="icon-btn"
               onClick={() =>
                 setViewState((prev) => {
@@ -276,10 +283,11 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({ url, fileName, o
             >
               <ZoomOut size={16} />
             </button>
-            <span style={{ fontSize: '0.82rem', fontFamily: 'var(--font-mono)' }}>
+            <span className="viewer-zoom-label">
               {Math.round(zoomScale * 100)}%
             </span>
             <button
+              type="button"
               className="icon-btn"
               onClick={() =>
                 setViewState((prev) => {
@@ -302,8 +310,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({ url, fileName, o
             <a
               href={url}
               download={fileName || 'document_preview.pdf'}
-              className="btn-download"
-              style={{ padding: '6px 16px', fontSize: '0.85rem' }}
+              className="btn-download is-compact"
             >
               <Download size={14} /> Unduh PDF
             </a>

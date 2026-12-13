@@ -94,17 +94,17 @@ export const MergeTool: React.FC<MergeToolProps> = ({ onPreviewPdf, onError }) =
 
           {/* Quick Sort Controls */}
           {files.length > 1 && (
-            <div style={{ display: 'flex', gap: '8px', marginTop: '16px', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <div className="sort-bar">
+              <span className="sort-bar-label">
                 <ArrowUpDown size={14} /> Urutkan:
               </span>
-              <button type="button" className="radio-pill" onClick={handleSortAsc} disabled={isProcessing}>
+              <button type="button" className="chip-btn" onClick={handleSortAsc} disabled={isProcessing}>
                 Nama A &rarr; Z
               </button>
-              <button type="button" className="radio-pill" onClick={handleSortDesc} disabled={isProcessing}>
+              <button type="button" className="chip-btn" onClick={handleSortDesc} disabled={isProcessing}>
                 Nama Z &rarr; A
               </button>
-              <button type="button" className="radio-pill" onClick={handleReverse} disabled={isProcessing}>
+              <button type="button" className="chip-btn" onClick={handleReverse} disabled={isProcessing}>
                 Balik Urutan
               </button>
             </div>
@@ -114,7 +114,7 @@ export const MergeTool: React.FC<MergeToolProps> = ({ onPreviewPdf, onError }) =
           {files.length >= 2 && (
             <div className="options-panel">
               <h3 className="options-title">
-                <Layers size={18} /> Opsi Penggabungan
+                <Layers size={16} /> Opsi Penggabungan
               </h3>
 
               <div className="options-group">
@@ -126,9 +126,9 @@ export const MergeTool: React.FC<MergeToolProps> = ({ onPreviewPdf, onError }) =
                   />
                   <div>
                     <span>Sertakan Metadata Judul & Ringkasan File Gabungan</span>
-                    <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 400, marginTop: '2px' }}>
-                      Menyimpan rincian berkas yang digabungkan ke dalam metadata PDF. (Catatan: Bookmark interaktif /Outlines memerlukan server dan belum didukung engine browser).
-                    </p>
+                    <span className="checkbox-hint">
+                      Menyimpan rincian berkas yang digabungkan ke dalam metadata PDF. (Bookmark interaktif belum didukung di browser.)
+                    </span>
                   </div>
                 </label>
               </div>
@@ -155,7 +155,7 @@ export const MergeTool: React.FC<MergeToolProps> = ({ onPreviewPdf, onError }) =
                 <div className="progress-box">
                   <div className="progress-header">
                     <span>{progress.statusText}</span>
-                    <span>{progress.percentage}%</span>
+                    <span className="progress-percent">{progress.percentage}%</span>
                   </div>
                   <div className="progress-track">
                     <div className="progress-fill" style={{ width: `${progress.percentage}%` }} />
@@ -164,6 +164,7 @@ export const MergeTool: React.FC<MergeToolProps> = ({ onPreviewPdf, onError }) =
               )}
 
               <button
+                type="button"
                 className="btn-primary"
                 onClick={handleExecute}
                 disabled={isProcessing}

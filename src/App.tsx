@@ -10,11 +10,11 @@ import { ToastContainer } from './components/Toast';
 import type { ToastMessage } from './components/Toast';
 import { TOOLS_DATA } from './data/toolsData';
 import type { ToolDefinition, ToolCategory } from './types';
-import { ShieldCheck, Heart } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { safeRevokeUrl } from './utils/urlUtils';
 
 export function App() {
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<'dark' | 'light'>('light');
   const [selectedTool, setSelectedTool] = useState<ToolDefinition | null>(null);
   const [activeCategory, setActiveCategory] = useState<ToolCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -25,9 +25,13 @@ export function App() {
   const previewCreatedUrlRef = useRef<string | null>(null);
   const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
-  // Apply theme attribute to root
+  // Apply theme attribute to root and sync theme-color meta
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#1B1A18' : '#F3F1EC');
+    }
   }, [theme]);
 
   // Cleanup any self-created preview URL and toast timers when App unmounts
@@ -169,24 +173,13 @@ export function App() {
       </main>
 
       {/* Global Footer */}
-      <footer
-        style={{
-          borderTop: '1px solid var(--border-subtle)',
-          padding: '40px 24px',
-          textAlign: 'center',
-          color: 'var(--text-muted)',
-          fontSize: '0.85rem',
-          marginTop: '60px',
-        }}
-      >
-        <div style={{ maxWidth: '800px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)' }}>
-            <ShieldCheck size={16} style={{ color: '#10b981' }} />
-            <span>Semua file diproses sepenuhnya di browser pengguna tanpa transfer data ke server (Zero-Knowledge Privacy).</span>
+      <footer className="site-footer">
+        <div className="site-footer-inner">
+          <div className="site-footer-note">
+            <ShieldCheck size={16} />
+            <span>Semua file diolah langsung di browser Anda dan tidak dikirim ke server mana pun.</span>
           </div>
-          <div>
-            © 2026 <strong>AeroPDF Studio</strong> • Dibuat dengan <Heart size={13} style={{ display: 'inline', color: '#ec4899', verticalAlign: 'middle' }} /> menggunakan React, Vite & PDF-Lib.
-          </div>
+          <div className="site-footer-meta">AERO / PDF • 2026</div>
         </div>
       </footer>
 

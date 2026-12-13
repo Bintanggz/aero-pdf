@@ -59,24 +59,16 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
     <div className="workspace-container">
       {/* Top Bar with Back Button */}
       <div className="workspace-header">
-        <button className="back-btn" onClick={onBack}>
+        <button type="button" className="back-btn" onClick={onBack}>
           <ArrowLeft size={16} />
-          <span>Kembali ke Semua Fitur</span>
+          <span>Semua alat</span>
         </button>
-
-        {tool.badge && <span className="tool-badge">{tool.badge}</span>}
       </div>
 
       {/* Tool Meta Info */}
       <div className="workspace-meta">
-        <div
-          className="workspace-icon"
-          style={{
-            background: `${tool.accentColor}18`,
-            color: tool.accentColor,
-          }}
-        >
-          <IconComponent size={28} />
+        <div className="workspace-icon" aria-hidden="true">
+          <IconComponent size={24} />
         </div>
         <div className="workspace-title-box">
           <h1>{tool.title}</h1>

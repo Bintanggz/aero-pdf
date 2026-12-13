@@ -146,7 +146,7 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
           {currentFile && (
             <div className="options-panel">
               <h3 className="options-title">
-                <Scissors size={18} /> Metode Pemisahan PDF
+                <Scissors size={16} /> Metode Pemisahan PDF
               </h3>
 
               {/* Mode Selection */}
@@ -154,18 +154,21 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
                 <label className="options-label">Pilih Cara Pemisahan:</label>
                 <div className="radio-pill-group">
                   <button
+                    type="button"
                     className={`radio-pill ${options.mode === 'range' ? 'active' : ''}`}
                     onClick={() => setOptions({ ...options, mode: 'range' })}
                   >
                     Rentang Halaman Kustom
                   </button>
                   <button
+                    type="button"
                     className={`radio-pill ${options.mode === 'interval' ? 'active' : ''}`}
                     onClick={() => setOptions({ ...options, mode: 'interval' })}
                   >
                     Interval Tetap (Setiap N Halaman)
                   </button>
                   <button
+                    type="button"
                     className={`radio-pill ${options.mode === 'selected' ? 'active' : ''}`}
                     onClick={() => setOptions({ ...options, mode: 'selected' })}
                   >
@@ -191,7 +194,7 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
                     value={options.rangeString}
                     onChange={(e) => setOptions({ ...options, rangeString: e.target.value })}
                   />
-                  <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '6px' }}>
+                  <p className="options-hint">
                     Gunakan tanda strip (-) untuk rentang dan koma (,) untuk memisahkan file. Contoh: <code>1-3, 4-5</code> akan menghasilkan 2 file terpisah.
                   </p>
                 </div>
@@ -201,13 +204,12 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
               {options.mode === 'interval' && (
                 <div className="options-group">
                   <label className="options-label">Pisahkan Dokumen Setiap:</label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div className="inline-row">
                     <input
                       type="number"
                       min={1}
                       max={Math.max(1, totalPages || 9999)}
-                      className="form-input"
-                      style={{ maxWidth: '140px' }}
+                      className="form-input is-narrow"
                       value={options.interval}
                       onChange={(e) => {
                         const parsed = parseInt(e.target.value, 10) || 1;
@@ -216,7 +218,7 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
                         setOptions({ ...options, interval: clamped });
                       }}
                     />
-                    <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+                    <span className="options-hint" style={{ marginTop: 0 }}>
                       {isScanningPages
                         ? 'Halaman per file (Memindai jumlah halaman...)'
                         : totalPages > 0
@@ -230,26 +232,24 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
               {/* Selected Mode Config */}
               {options.mode === 'selected' && (
                 <div className="options-group">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                    <label className="options-label" style={{ marginBottom: 0 }}>
+                  <div className="options-label-row">
+                    <label className="options-label">
                       Klik Halaman yang Ingin Diambil:
                     </label>
-                    <div style={{ display: 'flex', gap: '8px' }}>
+                    <div className="inline-row">
                       <button
                         type="button"
-                        className="radio-pill"
+                        className="chip-btn"
                         onClick={selectAllPages}
                         disabled={totalPages === 0}
-                        style={{ padding: '4px 10px', fontSize: '0.75rem' }}
                       >
                         Pilih Semua
                       </button>
                       <button
                         type="button"
-                        className="radio-pill"
+                        className="chip-btn"
                         onClick={deselectAllPages}
                         disabled={totalPages === 0}
-                        style={{ padding: '4px 10px', fontSize: '0.75rem' }}
                       >
                         Hapus Pilihan
                       </button>
@@ -257,34 +257,23 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
                   </div>
 
                   {isScanningPages ? (
-                    <div style={{ padding: '12px', fontSize: '0.85rem', color: 'var(--text-muted)', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
+                    <div className="page-grid-empty">
                       Memindai daftar halaman dokumen...
                     </div>
                   ) : totalPages === 0 ? (
-                    <div style={{ padding: '12px', fontSize: '0.85rem', color: 'var(--text-muted)', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
+                    <div className="page-grid-empty">
                       Daftar halaman tidak dapat dipratinjau untuk dokumen ini. Gunakan mode Rentang Halaman Kustom atau Interval Tetap.
                     </div>
                   ) : (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', maxHeight: '200px', overflowY: 'auto', padding: '8px', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
+                    <div className="page-grid">
                       {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => {
                         const isSelected = options.selectedPages.includes(p);
                         return (
                           <button
                             key={p}
                             type="button"
+                            className={`page-chip ${isSelected ? 'active' : ''}`}
                             onClick={() => togglePageSelection(p)}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              padding: '6px 12px',
-                              borderRadius: '6px',
-                              background: isSelected ? 'var(--accent-primary)' : 'var(--bg-input)',
-                              color: isSelected ? '#ffffff' : 'var(--text-secondary)',
-                              border: `1px solid ${isSelected ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
-                              fontSize: '0.85rem',
-                              fontWeight: 600,
-                            }}
                           >
                             {isSelected ? <CheckSquare size={14} /> : <Square size={14} />}
                             <span>Hal {p}</span>
@@ -305,7 +294,7 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
                 <div className="progress-box">
                   <div className="progress-header">
                     <span>{progress.statusText}</span>
-                    <span>{progress.percentage}%</span>
+                    <span className="progress-percent">{progress.percentage}%</span>
                   </div>
                   <div className="progress-track">
                     <div className="progress-fill" style={{ width: `${progress.percentage}%` }} />
@@ -314,6 +303,7 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
               )}
 
               <button
+                type="button"
                 className="btn-primary"
                 onClick={handleExecute}
                 disabled={isProcessing}

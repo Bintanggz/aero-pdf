@@ -16,21 +16,20 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
   if (toasts.length === 0) return null;
 
   return (
-    <div className="toast-container">
+    <div className="toast-container" role="status" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className={`toast-item ${t.type}`}>
-          {t.type === 'error' ? (
-            <AlertCircle size={18} style={{ color: 'var(--accent-rose)', flexShrink: 0 }} />
-          ) : (
-            <CheckCircle2 size={18} style={{ color: 'var(--accent-emerald)', flexShrink: 0 }} />
-          )}
-          <span style={{ flex: 1 }}>{t.message}</span>
+          <div className="toast-icon" aria-hidden="true">
+            {t.type === 'error' ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
+          </div>
+          <span className="toast-message">{t.message}</span>
           <button
+            type="button"
+            className="toast-close"
             onClick={() => onDismiss(t.id)}
-            style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center' }}
             aria-label="Tutup notifikasi"
           >
-            <X size={14} />
+            <X size={15} />
           </button>
         </div>
       ))}

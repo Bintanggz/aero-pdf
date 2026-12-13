@@ -79,12 +79,12 @@ export const PdfToImageTool: React.FC<PdfToImageToolProps> = ({ onError }) => {
           {currentFile && (
             <div className="options-panel">
               <h3 className="options-title">
-                <FileImage size={18} /> Detail Konversi Gambar
+                <FileImage size={16} /> Detail Konversi Gambar
               </h3>
-              <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+              <p className="options-text">
                 Dokumen <strong>{currentFile.name}</strong> memiliki{' '}
                 <strong>{currentFile.pageCount ? `${currentFile.pageCount} halaman` : 'beberapa halaman'}</strong>.
-                Seluruh halaman akan dirender dengan ketajaman 2x (retina display) ke format <code>.png</code> dan dikemas ke dalam satu file ZIP.
+                Seluruh halaman akan dirender resolusi tinggi (2x) ke format <code>.png</code> dan dikemas ke dalam satu file ZIP.
               </p>
             </div>
           )}
@@ -95,7 +95,7 @@ export const PdfToImageTool: React.FC<PdfToImageToolProps> = ({ onError }) => {
                 <div className="progress-box">
                   <div className="progress-header">
                     <span>{progress.statusText}</span>
-                    <span>{progress.percentage}%</span>
+                    <span className="progress-percent">{progress.percentage}%</span>
                   </div>
                   <div className="progress-track">
                     <div className="progress-fill" style={{ width: `${progress.percentage}%` }} />
@@ -104,6 +104,7 @@ export const PdfToImageTool: React.FC<PdfToImageToolProps> = ({ onError }) => {
               )}
 
               <button
+                type="button"
                 className="btn-primary"
                 onClick={handleExecute}
                 disabled={isProcessing}

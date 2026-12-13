@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Minimize2, Loader2, Sparkles, Sliders, Info } from 'lucide-react';
+import { Minimize2, Loader2, Info } from 'lucide-react';
 import { DropZone } from '../DropZone';
 import { ResultCard } from '../ResultCard';
 import type { UploadedFileItem, CompressOptions, ProcessResult, ProcessProgress } from '../../types';
@@ -93,27 +93,14 @@ export const CompressTool: React.FC<CompressToolProps> = ({ onPreviewPdf, onErro
           {currentFile && (
             <div className="options-panel">
               <h3 className="options-title">
-                <Minimize2 size={18} /> Pengaturan Kompresi Dokumen
+                <Minimize2 size={16} /> Pengaturan Kompresi Dokumen
               </h3>
 
               {/* Technical Notice Banner */}
-              <div
-                style={{
-                  display: 'flex',
-                  gap: '10px',
-                  background: 'rgba(99, 102, 241, 0.08)',
-                  border: '1px solid rgba(99, 102, 241, 0.2)',
-                  borderRadius: '8px',
-                  padding: '12px 14px',
-                  marginBottom: '16px',
-                  fontSize: '0.82rem',
-                  lineHeight: '1.5',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <Info size={18} style={{ color: 'var(--accent-primary)', flexShrink: 0, marginTop: '2px' }} />
+              <div className="notice">
+                <Info size={18} />
                 <div>
-                  <strong>Cara Kerja Kompresi Klien:</strong> Mesin kompresi mengoptimalkan dokumen dengan merasterisasi ulang kanvas halaman ke resolusi efisien. Teknik ini sangat efektif untuk PDF hasil scan atau PDF yang memuat banyak foto/gambar besar. Untuk dokumen teks/vektor murni, rasterisasi dapat mengubah teks menjadi gambar raster beresolusi kompak.
+                  <strong>Cara kerja kompresi di browser:</strong> halaman dirender ulang menjadi gambar JPEG pada resolusi yang dipilih. Efektif untuk dokumen hasil scan atau PDF berisi foto besar; dokumen teks murni mungkin menjadi lebih besar karena teks berubah menjadi gambar.
                 </div>
               </div>
 
@@ -122,19 +109,21 @@ export const CompressTool: React.FC<CompressToolProps> = ({ onPreviewPdf, onErro
                 <label className="options-label">Preset Tingkat Kompresi:</label>
                 <div className="radio-pill-group">
                   <button
+                    type="button"
                     className={`radio-pill ${options.quality === 2 ? 'active' : ''}`}
                     onClick={() => setPreset(2)}
                   >
                     Ekstrem (Level 2)
                   </button>
                   <button
+                    type="button"
                     className={`radio-pill ${options.quality === 5 ? 'active' : ''}`}
                     onClick={() => setPreset(5)}
                   >
-                    <Sparkles size={14} style={{ display: 'inline', marginRight: '4px' }} />
                     Standar Seimbang (Level 5)
                   </button>
                   <button
+                    type="button"
                     className={`radio-pill ${options.quality === 8 ? 'active' : ''}`}
                     onClick={() => setPreset(8)}
                   >
@@ -145,33 +134,34 @@ export const CompressTool: React.FC<CompressToolProps> = ({ onPreviewPdf, onErro
 
               {/* Slider Quality */}
               <div className="options-group">
-                <label className="options-label" style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>
-                    <Sliders size={14} style={{ display: 'inline', marginRight: '4px' }} />
+                <div className="options-label-row">
+                  <label className="options-label" htmlFor="compress-quality">
                     Penyesuaian Kualitas Raster:
-                  </span>
-                  <span style={{ color: 'var(--accent-primary)', fontWeight: 700 }}>
+                  </label>
+                  <span className="options-label-value">
                     {getPresetLabel(options.quality)}
                   </span>
-                </label>
+                </div>
                 <div className="slider-container">
-                  <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Ukuran Minimum</span>
+                  <span className="slider-end">Ukuran Minimum</span>
                   <input
+                    id="compress-quality"
                     type="range"
                     min="1"
                     max="9"
                     step="1"
                     className="range-slider"
+                    style={{ '--fill': `${((options.quality - 1) / 8) * 100}%` } as React.CSSProperties}
                     value={options.quality}
                     onChange={(e) => setOptions({ ...options, quality: parseInt(e.target.value, 10) })}
                   />
-                  <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Kualitas Maksimum</span>
+                  <span className="slider-end">Kualitas Maksimum</span>
                   <div className="slider-val-badge">Lvl {options.quality}</div>
                 </div>
               </div>
 
               {/* Grayscale Toggle */}
-              <div className="options-group" style={{ paddingTop: '10px', borderTop: '1px solid var(--border-subtle)' }}>
+              <div className="options-group is-divided">
                 <label className="checkbox-toggle">
                   <input
                     type="checkbox"
@@ -180,9 +170,9 @@ export const CompressTool: React.FC<CompressToolProps> = ({ onPreviewPdf, onErro
                   />
                   <div>
                     <span>Konversi Gambar ke Abu-abu (Grayscale)</span>
-                    <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 400, marginTop: '2px' }}>
-                      Mengubah elemen warna menjadi monokrom untuk penghematan ukuran ekstra 30% - 50%.
-                    </p>
+                    <span className="checkbox-hint">
+                      Mengubah elemen warna menjadi monokrom untuk penghematan ukuran ekstra.
+                    </span>
                   </div>
                 </label>
               </div>
@@ -195,7 +185,7 @@ export const CompressTool: React.FC<CompressToolProps> = ({ onPreviewPdf, onErro
                 <div className="progress-box">
                   <div className="progress-header">
                     <span>{progress.statusText}</span>
-                    <span>{progress.percentage}%</span>
+                    <span className="progress-percent">{progress.percentage}%</span>
                   </div>
                   <div className="progress-track">
                     <div className="progress-fill" style={{ width: `${progress.percentage}%` }} />
@@ -204,6 +194,7 @@ export const CompressTool: React.FC<CompressToolProps> = ({ onPreviewPdf, onErro
               )}
 
               <button
+                type="button"
                 className="btn-primary"
                 onClick={handleExecute}
                 disabled={isProcessing}

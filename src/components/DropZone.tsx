@@ -189,9 +189,8 @@ export const DropZone: React.FC<DropZoneProps> = ({
     <div>
       {/* Drop Area */}
       <div
-        className={`dropzone ${isDragActive ? 'drag-active' : ''}`}
+        className={`dropzone ${isDragActive ? 'drag-active' : ''} ${disabled ? 'is-disabled' : ''}`}
         aria-disabled={disabled}
-        style={disabled ? { opacity: 0.65, cursor: 'not-allowed' } : undefined}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
@@ -209,8 +208,8 @@ export const DropZone: React.FC<DropZoneProps> = ({
           onChange={handleFileInputChange}
         />
 
-        <div className="dropzone-icon">
-          <UploadCloud size={30} />
+        <div className="dropzone-icon" aria-hidden="true">
+          <UploadCloud size={26} />
         </div>
 
         <h3 className="dropzone-title">{title}</h3>
@@ -236,22 +235,23 @@ export const DropZone: React.FC<DropZoneProps> = ({
 
       {/* Uploaded File List */}
       {files.length > 0 && (
-        <div className="file-list">
+        <ul className="file-list">
           {files.map((item, idx) => (
-            <div key={item.id} className="file-item-card">
+            <li key={item.id} className="file-item-card">
               {/* Thumbnail / Icon */}
               <div className="file-thumb-preview">
                 {item.thumbnailUrl ? (
                   <img src={item.thumbnailUrl} alt={item.name} />
                 ) : (
-                  <FileText size={24} style={{ color: 'var(--text-muted)' }} />
+                  <FileText size={22} />
                 )}
               </div>
 
               {/* Info */}
               <div className="file-details">
                 <div className="file-name" title={item.name}>
-                  {idx + 1}. {item.name}
+                  <span className="file-index">{idx + 1}.</span>
+                  {item.name}
                 </div>
                 <div className="file-subtext">
                   <span>{formatSize(item.size)}</span>
@@ -299,9 +299,9 @@ export const DropZone: React.FC<DropZoneProps> = ({
                   <Trash2 size={16} />
                 </button>
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

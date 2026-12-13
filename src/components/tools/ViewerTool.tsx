@@ -253,49 +253,38 @@ export const ViewerTool: React.FC<ViewerToolProps> = ({ onError }) => {
           acceptedTypes={['.pdf']}
           multiple={false}
           title="Tarik & Jatuhkan File PDF untuk Dibaca"
-          description="Buka dan periksa dokumen PDF secara langsung dan privat"
+          description="Buka dan periksa dokumen PDF langsung di browser"
           onError={onError}
         />
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div className="viewer">
           {/* Controls Bar */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '12px 20px',
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: 'var(--radius-xl)',
-              flexWrap: 'wrap',
-              gap: '12px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div className="viewer-toolbar">
+            <div className="viewer-group">
               <button
-                className="btn-secondary"
+                type="button"
+                className="btn-secondary is-compact"
                 onClick={handlePrev}
                 disabled={currentPage <= 1}
-                style={{ padding: '6px 14px' }}
               >
                 <ChevronLeft size={16} /> Sebelumnya
               </button>
-              <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>
-                Halaman {currentPage} dari {totalPages}
+              <span className="viewer-page-label">
+                Halaman <strong>{currentPage}</strong> dari {totalPages}
               </span>
               <button
-                className="btn-secondary"
+                type="button"
+                className="btn-secondary is-compact"
                 onClick={handleNext}
                 disabled={currentPage >= totalPages}
-                style={{ padding: '6px 14px' }}
               >
                 Berikutnya <ChevronRight size={16} />
               </button>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div className="viewer-group">
               <button
+                type="button"
                 className="icon-btn"
                 onClick={handleZoomOut}
                 disabled={zoomScale <= 0.6}
@@ -304,10 +293,11 @@ export const ViewerTool: React.FC<ViewerToolProps> = ({ onError }) => {
               >
                 <ZoomOut size={16} />
               </button>
-              <span style={{ fontSize: '0.82rem', fontFamily: 'var(--font-mono)' }}>
+              <span className="viewer-zoom-label">
                 {Math.round(zoomScale * 100)}%
               </span>
               <button
+                type="button"
                 className="icon-btn"
                 onClick={handleZoomIn}
                 disabled={zoomScale >= 2.5}
@@ -318,9 +308,9 @@ export const ViewerTool: React.FC<ViewerToolProps> = ({ onError }) => {
               </button>
 
               <button
-                className="btn-secondary"
+                type="button"
+                className="btn-secondary is-compact"
                 onClick={handleCloseDocument}
-                style={{ padding: '6px 14px', fontSize: '0.85rem' }}
               >
                 Tutup Dokumen
               </button>
@@ -328,18 +318,8 @@ export const ViewerTool: React.FC<ViewerToolProps> = ({ onError }) => {
           </div>
 
           {/* Canvas View */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'center',
-              padding: '24px',
-              background: 'var(--bg-app)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: 'var(--radius-xl)',
-              overflowX: 'auto',
-            }}
-          >
-            <canvas ref={canvasRef} style={{ borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-lg)' }} />
+          <div className="viewer-stage">
+            <canvas ref={canvasRef} />
           </div>
         </div>
       )}
