@@ -1,24 +1,20 @@
 import * as pdfjsLib from 'pdfjs-dist';
-
-// Initialize PDF.js worker
-if (typeof window !== 'undefined') {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-    'pdfjs-dist/build/pdf.worker.min.mjs',
-    import.meta.url
-  ).toString();
-}
+import './pdfjsInit';
 
 /**
  * Extracts page count and renders a thumbnail of page 1 for a PDF file
  */
-export async function getPdfInfoAndThumbnail(file: File): Promise<{ pageCount: number; thumbnailUrl: string }> {
+export async function getPdfInfoAndThumbnail(
+  file: File
+): Promise<{ pageCount?: number; thumbnailUrl: string }> {
+  let loadingTask: any = null;
   let pdf: any = null;
   let page: any = null;
   const canvas = document.createElement('canvas');
 
   try {
     const arrayBuffer = await file.arrayBuffer();
-    const loadingTask = pdfjsLib.getDocument({
+    loadingTask = pdfjsLib.getDocument({
       data: new Uint8Array(arrayBuffer),
       useWorkerFetch: false,
       useSystemFonts: true,
@@ -27,10 +23,14 @@ export async function getPdfInfoAndThumbnail(file: File): Promise<{ pageCount: n
     pdf = await loadingTask.promise;
     const pageCount = pdf.numPages;
 
+    if (pageCount < 1) {
+      return { pageCount: 0, thumbnailUrl: '' };
+    }
+
     // Render page 1 thumbnail
     page = await pdf.getPage(1);
     const viewport = page.getViewport({ scale: 1 });
-    
+
     // Scale down to max width 220px for thumbnail
     const targetWidth = 220;
     const scale = targetWidth / viewport.width;
@@ -44,6 +44,9 @@ export async function getPdfInfoAndThumbnail(file: File): Promise<{ pageCount: n
       throw new Error('Canvas 2D context not available');
     }
 
+    context.fillStyle = '#FFFFFF';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+
     await (page.render({
       canvasContext: context,
       viewport: scaledViewport,
@@ -56,7 +59,7 @@ export async function getPdfInfoAndThumbnail(file: File): Promise<{ pageCount: n
     return { pageCount, thumbnailUrl };
   } catch (err) {
     console.warn(`Could not generate thumbnail for ${file.name}:`, err);
-    return { pageCount: 1, thumbnailUrl: '' };
+    return { pageCount: undefined, thumbnailUrl: '' };
   } finally {
     if (page) {
       try {
@@ -69,7 +72,13 @@ export async function getPdfInfoAndThumbnail(file: File): Promise<{ pageCount: n
     canvas.height = 0;
     if (pdf) {
       try {
-        await pdf.cleanup();
+        await pdf.loadingTask.destroy();
+      } catch {
+        // ignore
+      }
+    } else if (loadingTask) {
+      try {
+        await loadingTask.destroy();
       } catch {
         // ignore
       }
@@ -78,16 +87,51 @@ export async function getPdfInfoAndThumbnail(file: File): Promise<{ pageCount: n
 }
 
 /**
- * Renders thumbnail for image files (JPG, PNG, WebP, etc.)
+ * Renders an efficiently resized thumbnail for image files (JPG, PNG, WebP, etc.)
  */
 export async function getImageThumbnail(file: File): Promise<string> {
   return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      resolve((e.target?.result as string) || '');
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const canvas = document.createElement('canvas');
+      try {
+        const srcW = img.naturalWidth || img.width;
+        const srcH = img.naturalHeight || img.height;
+        if (!srcW || !srcH) {
+          resolve('');
+          return;
+        }
+
+        const maxDim = 220;
+        const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+        canvas.width = Math.max(1, Math.round(srcW * scale));
+        canvas.height = Math.max(1, Math.round(srcH * scale));
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve('');
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/png'));
+      } catch {
+        resolve('');
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
     };
-    reader.onerror = () => resolve('');
-    reader.readAsDataURL(file);
+
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve('');
+    };
+
+    img.src = url;
   });
 }
 
@@ -100,12 +144,14 @@ export async function renderPdfPage(
   canvas: HTMLCanvasElement,
   targetWidth = 600
 ): Promise<void> {
+  let loadingTask: any = null;
   let pdf: any = null;
   let page: any = null;
 
   try {
     const arrayBuffer = await file.arrayBuffer();
-    pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+    loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) });
+    pdf = await loadingTask.promise;
     page = await pdf.getPage(pageNumber);
 
     const originalViewport = page.getViewport({ scale: 1 });
@@ -117,6 +163,9 @@ export async function renderPdfPage(
 
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas context unavailable');
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     await (page.render({
       canvasContext: ctx,
@@ -133,7 +182,13 @@ export async function renderPdfPage(
     }
     if (pdf) {
       try {
-        await pdf.cleanup();
+        await pdf.loadingTask.destroy();
+      } catch {
+        // ignore
+      }
+    } else if (loadingTask) {
+      try {
+        await loadingTask.destroy();
       } catch {
         // ignore
       }

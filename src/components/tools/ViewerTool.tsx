@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react';
 import { DropZone } from '../DropZone';
 import type { UploadedFileItem } from '../../types';
 import * as pdfjsLib from 'pdfjs-dist';
+import '../../services/pdfjsInit';
 
 interface ViewerToolProps {
   onError: (msg: string) => void;
@@ -10,23 +11,47 @@ interface ViewerToolProps {
 
 export const ViewerTool: React.FC<ViewerToolProps> = ({ onError }) => {
   const [files, setFiles] = useState<UploadedFileItem[]>([]);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [zoomScale, setZoomScale] = useState(1.2);
+  const [docState, setDocState] = useState<{
+    fileId: string;
+    pdfDoc: any;
+    totalPages: number;
+  } | null>(null);
+  const [viewState, setViewState] = useState<{
+    fileId: string | null;
+    currentPage: number;
+    zoomScale: number;
+  }>({
+    fileId: null,
+    currentPage: 1,
+    zoomScale: 1.2,
+  });
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [pdfDoc, setPdfDoc] = useState<any>(null);
   const renderTaskRef = useRef<any>(null);
+  const onErrorRef = useRef(onError);
+
+  useEffect(() => {
+    onErrorRef.current = onError;
+  }, [onError]);
 
   const currentFile = files[0];
+  const activeFileId = currentFile?.id ?? null;
+  const activeFile = currentFile?.file ?? null;
+
+  const pdfDoc = activeFileId && docState?.fileId === activeFileId ? docState.pdfDoc : null;
+  const totalPages = activeFileId && docState?.fileId === activeFileId ? docState.totalPages : 1;
+  const currentPage = viewState.fileId === activeFileId ? viewState.currentPage : 1;
+  const zoomScale = viewState.fileId === activeFileId ? viewState.zoomScale : 1.2;
 
   // Load PDF document
   useEffect(() => {
-    if (!currentFile) return;
+    if (!activeFile || !activeFileId) {
+      return;
+    }
+
     let isCancelled = false;
-    let loadedPdf: any = null;
     let loadingTask: any = null;
 
-    currentFile.file
+    activeFile
       .arrayBuffer()
       .then((buf) => {
         if (isCancelled) return null;
@@ -34,49 +59,62 @@ export const ViewerTool: React.FC<ViewerToolProps> = ({ onError }) => {
         return loadingTask.promise;
       })
       .then((pdf) => {
-        if (pdf && !isCancelled) {
-          loadedPdf = pdf;
-          setPdfDoc(pdf);
-          setTotalPages(pdf.numPages);
-          setCurrentPage(1);
-        } else if (pdf) {
-          pdf.cleanup();
-          loadingTask?.destroy();
+        if (!pdf) return;
+        if (!isCancelled) {
+          setDocState({
+            fileId: activeFileId,
+            pdfDoc: pdf,
+            totalPages: pdf.numPages,
+          });
+          setViewState({
+            fileId: activeFileId,
+            currentPage: 1,
+            zoomScale: 1.2,
+          });
+        } else {
+          loadingTask?.destroy?.().catch(() => {});
         }
       })
       .catch((e: any) => {
         if (!isCancelled) {
           const msg = e?.message?.toLowerCase() || '';
           if (e?.name === 'PasswordException' || msg.includes('password')) {
-            onError('Dokumen PDF ini memerlukan kata sandi untuk dibuka. Silakan gunakan dokumen tanpa proteksi kata sandi.');
+            onErrorRef.current(
+              'Dokumen PDF ini memerlukan kata sandi untuk dibuka. Silakan gunakan dokumen tanpa proteksi kata sandi.'
+            );
           } else {
-            onError('Gagal membuka file PDF untuk ditampilkan: ' + e.message);
+            onErrorRef.current('Gagal membuka file PDF untuk ditampilkan: ' + (e?.message || 'File rusak'));
           }
+          setDocState(null);
+          setFiles([]);
         }
       });
 
     return () => {
       isCancelled = true;
-      if (loadingTask) {
+      if (renderTaskRef.current) {
         try {
-          loadingTask.destroy();
+          renderTaskRef.current.cancel();
         } catch {
           // ignore
         }
+        renderTaskRef.current = null;
       }
-      if (loadedPdf) {
+      if (loadingTask) {
         try {
-          loadedPdf.cleanup();
+          loadingTask.destroy().catch(() => {});
         } catch {
           // ignore
         }
       }
     };
-  }, [currentFile, onError]);
+  }, [activeFileId, activeFile]);
 
   // Render current page to canvas safely
   useEffect(() => {
     if (!pdfDoc || !canvasRef.current) return;
+    if (currentPage < 1 || currentPage > pdfDoc.numPages) return;
+
     let isCancelled = false;
     let pageObj: any = null;
 
@@ -90,37 +128,55 @@ export const ViewerTool: React.FC<ViewerToolProps> = ({ onError }) => {
       renderTaskRef.current = null;
     }
 
-    pdfDoc.getPage(currentPage).then((page: any) => {
-      if (isCancelled) return;
-      pageObj = page;
-      const viewport = page.getViewport({ scale: zoomScale });
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const renderTask = page.render({
-        canvasContext: ctx,
-        viewport,
-      });
-      renderTaskRef.current = renderTask;
-
-      renderTask.promise
-        .catch((err: any) => {
-          if (err?.name !== 'RenderingCancelledException') {
-            console.error('Error rendering viewer page:', err);
+    pdfDoc
+      .getPage(currentPage)
+      .then((page: any) => {
+        if (isCancelled) {
+          try {
+            page.cleanup();
+          } catch {
+            // ignore
           }
-        })
-        .finally(() => {
-          if (renderTaskRef.current === renderTask) {
-            renderTaskRef.current = null;
-          }
+          return;
+        }
+        pageObj = page;
+        const viewport = page.getViewport({ scale: zoomScale });
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const renderTask = page.render({
+          canvasContext: ctx,
+          canvas,
+          viewport,
         });
-    });
+        renderTaskRef.current = renderTask;
+
+        return renderTask.promise
+          .catch((err: any) => {
+            if (err?.name !== 'RenderingCancelledException') {
+              console.error('Error rendering viewer page:', err);
+            }
+          })
+          .finally(() => {
+            if (renderTaskRef.current === renderTask) {
+              renderTaskRef.current = null;
+            }
+          });
+      })
+      .catch((err: any) => {
+        if (!isCancelled) {
+          console.error('Error loading viewer page:', err);
+        }
+      });
 
     return () => {
       isCancelled = true;
@@ -142,20 +198,49 @@ export const ViewerTool: React.FC<ViewerToolProps> = ({ onError }) => {
     };
   }, [pdfDoc, currentPage, zoomScale]);
 
-  const handlePrev = () => setCurrentPage((p) => Math.max(1, p - 1));
-  const handleNext = () => setCurrentPage((p) => Math.min(totalPages, p + 1));
-  const handleZoomIn = () => setZoomScale((s) => Math.min(2.5, s + 0.2));
-  const handleZoomOut = () => setZoomScale((s) => Math.max(0.6, s - 0.2));
+  const handlePrev = () =>
+    setViewState((prev) => {
+      const basePage = prev.fileId === activeFileId ? prev.currentPage : 1;
+      const baseZoom = prev.fileId === activeFileId ? prev.zoomScale : 1.2;
+      return {
+        fileId: activeFileId,
+        currentPage: Math.max(1, basePage - 1),
+        zoomScale: baseZoom,
+      };
+    });
+  const handleNext = () =>
+    setViewState((prev) => {
+      const basePage = prev.fileId === activeFileId ? prev.currentPage : 1;
+      const baseZoom = prev.fileId === activeFileId ? prev.zoomScale : 1.2;
+      return {
+        fileId: activeFileId,
+        currentPage: Math.min(totalPages, basePage + 1),
+        zoomScale: baseZoom,
+      };
+    });
+  const handleZoomIn = () =>
+    setViewState((prev) => {
+      const basePage = prev.fileId === activeFileId ? prev.currentPage : 1;
+      const baseZoom = prev.fileId === activeFileId ? prev.zoomScale : 1.2;
+      return {
+        fileId: activeFileId,
+        currentPage: basePage,
+        zoomScale: Math.min(2.5, Math.round((baseZoom + 0.2) * 10) / 10),
+      };
+    });
+  const handleZoomOut = () =>
+    setViewState((prev) => {
+      const basePage = prev.fileId === activeFileId ? prev.currentPage : 1;
+      const baseZoom = prev.fileId === activeFileId ? prev.zoomScale : 1.2;
+      return {
+        fileId: activeFileId,
+        currentPage: basePage,
+        zoomScale: Math.max(0.6, Math.round((baseZoom - 0.2) * 10) / 10),
+      };
+    });
 
   const handleCloseDocument = () => {
-    if (pdfDoc) {
-      try {
-        pdfDoc.cleanup();
-      } catch {
-        // ignore
-      }
-    }
-    setPdfDoc(null);
+    setDocState(null);
     setFiles([]);
   };
 
@@ -210,13 +295,25 @@ export const ViewerTool: React.FC<ViewerToolProps> = ({ onError }) => {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <button className="icon-btn" onClick={handleZoomOut} title="Perkecil">
+              <button
+                className="icon-btn"
+                onClick={handleZoomOut}
+                disabled={zoomScale <= 0.6}
+                title="Perkecil"
+                aria-label="Perkecil"
+              >
                 <ZoomOut size={16} />
               </button>
               <span style={{ fontSize: '0.82rem', fontFamily: 'var(--font-mono)' }}>
                 {Math.round(zoomScale * 100)}%
               </span>
-              <button className="icon-btn" onClick={handleZoomIn} title="Perbesar">
+              <button
+                className="icon-btn"
+                onClick={handleZoomIn}
+                disabled={zoomScale >= 2.5}
+                title="Perbesar"
+                aria-label="Perbesar"
+              >
                 <ZoomIn size={16} />
               </button>
 

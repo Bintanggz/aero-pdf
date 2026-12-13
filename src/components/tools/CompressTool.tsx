@@ -7,7 +7,7 @@ import { compressPdf } from '../../services/pdfService';
 import { safeRevokeUrl } from '../../utils/urlUtils';
 
 interface CompressToolProps {
-  onPreviewPdf: (fileOrUrl: string | File) => void;
+  onPreviewPdf: (fileOrUrl: string | File, fileName?: string) => void;
   onError: (msg: string) => void;
 }
 
@@ -84,6 +84,7 @@ export const CompressTool: React.FC<CompressToolProps> = ({ onPreviewPdf, onErro
             onFilesChange={setFiles}
             acceptedTypes={['.pdf']}
             multiple={false}
+            disabled={isProcessing}
             title="Tarik & Jatuhkan File PDF ke Sini"
             description="Pilih dokumen PDF yang ukurannya ingin dikecilkan"
             onError={onError}
@@ -227,7 +228,7 @@ export const CompressTool: React.FC<CompressToolProps> = ({ onPreviewPdf, onErro
       {result && (
         <ResultCard
           result={result}
-          onPreview={() => onPreviewPdf(result.downloadUrl)}
+          onPreview={() => onPreviewPdf(result.downloadUrl, result.fileName)}
           onReset={handleReset}
         />
       )}

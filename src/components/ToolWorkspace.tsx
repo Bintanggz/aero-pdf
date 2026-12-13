@@ -12,7 +12,7 @@ import { ViewerTool } from './tools/ViewerTool';
 interface ToolWorkspaceProps {
   tool: ToolDefinition;
   onBack: () => void;
-  onPreviewPdf: (fileOrUrl: string | File) => void;
+  onPreviewPdf: (fileOrUrl: string | File, fileName?: string) => void;
   onError: (msg: string) => void;
 }
 

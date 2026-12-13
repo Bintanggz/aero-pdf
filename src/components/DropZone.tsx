@@ -1,13 +1,16 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { UploadCloud, FileText, Trash2, ArrowUp, ArrowDown, Plus } from 'lucide-react';
 import type { UploadedFileItem } from '../types';
 import { getPdfInfoAndThumbnail, getImageThumbnail } from '../services/thumbnailService';
+
+const MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB
 
 interface DropZoneProps {
   files: UploadedFileItem[];
   onFilesChange: React.Dispatch<React.SetStateAction<UploadedFileItem[]>>;
   acceptedTypes: string[];
   multiple: boolean;
+  disabled?: boolean;
   title?: string;
   description?: string;
   onError?: (msg: string) => void;
@@ -18,34 +21,57 @@ export const DropZone: React.FC<DropZoneProps> = ({
   onFilesChange,
   acceptedTypes,
   multiple,
+  disabled = false,
   title = 'Tarik & Jatuhkan File ke Sini',
   description = 'atau klik tombol di bawah untuk memilih file dari komputer Anda',
   onError,
 }) => {
   const [isDragActive, setIsDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Format file size to KB/MB
   const formatSize = (bytes: number) => {
-    if (bytes === 0) return '0 B';
+    if (bytes <= 0) return '0 B';
     const k = 1024;
     const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    const i = Math.min(Math.floor(Math.log(bytes) / Math.log(k)), sizes.length - 1);
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   };
 
   const processNewFiles = async (fileList: FileList | File[]) => {
+    if (disabled) return;
+
     const rawFiles = Array.from(fileList);
     const validFiles: File[] = [];
 
     for (const f of rawFiles) {
-      const ext = '.' + f.name.split('.').pop()?.toLowerCase();
+      const lastDot = f.name.lastIndexOf('.');
+      const ext = lastDot > 0 ? f.name.slice(lastDot).toLowerCase() : '';
       const isAccepted = acceptedTypes.some((t) => t.toLowerCase() === ext || t === '*');
-      if (isAccepted) {
-        validFiles.push(f);
-      } else {
+      if (!isAccepted) {
         onError?.(`File "${f.name}" tidak didukung. Format yang diterima: ${acceptedTypes.join(', ')}`);
+        continue;
       }
+
+      if (f.size <= 0) {
+        onError?.(`File "${f.name}" kosong (0 byte).`);
+        continue;
+      }
+
+      if (f.size > MAX_FILE_SIZE_BYTES) {
+        onError?.(`File "${f.name}" melebihi batas maksimal 100 MB.`);
+        continue;
+      }
+
+      validFiles.push(f);
     }
 
     if (validFiles.length === 0) return;
@@ -73,6 +99,7 @@ export const DropZone: React.FC<DropZoneProps> = ({
     for (const item of newItems) {
       if (item.file.name.toLowerCase().endsWith('.pdf')) {
         getPdfInfoAndThumbnail(item.file).then(({ pageCount, thumbnailUrl }) => {
+          if (!isMountedRef.current) return;
           onFilesChange((prev) =>
             prev.map((f) =>
               f.id === item.id
@@ -84,6 +111,7 @@ export const DropZone: React.FC<DropZoneProps> = ({
       } else {
         // Image file
         getImageThumbnail(item.file).then((thumbnailUrl) => {
+          if (!isMountedRef.current) return;
           onFilesChange((prev) =>
             prev.map((f) =>
               f.id === item.id
@@ -99,12 +127,14 @@ export const DropZone: React.FC<DropZoneProps> = ({
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (disabled) return;
     setIsDragActive(true);
   };
 
-  const handleDragLeave = (e: React.DragEvent) => {
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
     setIsDragActive(false);
   };
 
@@ -112,6 +142,7 @@ export const DropZone: React.FC<DropZoneProps> = ({
     e.preventDefault();
     e.stopPropagation();
     setIsDragActive(false);
+    if (disabled) return;
     if (e.dataTransfer?.files) {
       processNewFiles(e.dataTransfer.files);
     }
@@ -126,11 +157,12 @@ export const DropZone: React.FC<DropZoneProps> = ({
   };
 
   const handleRemoveFile = (id: string) => {
+    if (disabled) return;
     onFilesChange((prev) => prev.filter((f) => f.id !== id));
   };
 
   const handleMoveUp = (index: number) => {
-    if (index === 0) return;
+    if (disabled || index === 0) return;
     onFilesChange((prev) => {
       if (index <= 0 || index >= prev.length) return prev;
       const newArr = [...prev];
@@ -142,6 +174,7 @@ export const DropZone: React.FC<DropZoneProps> = ({
   };
 
   const handleMoveDown = (index: number) => {
+    if (disabled) return;
     onFilesChange((prev) => {
       if (index < 0 || index >= prev.length - 1) return prev;
       const newArr = [...prev];
@@ -157,16 +190,21 @@ export const DropZone: React.FC<DropZoneProps> = ({
       {/* Drop Area */}
       <div
         className={`dropzone ${isDragActive ? 'drag-active' : ''}`}
+        aria-disabled={disabled}
+        style={disabled ? { opacity: 0.65, cursor: 'not-allowed' } : undefined}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        onClick={() => fileInputRef.current?.click()}
+        onClick={() => {
+          if (!disabled) fileInputRef.current?.click();
+        }}
       >
         <input
           ref={fileInputRef}
           type="file"
           accept={acceptedTypes.join(',')}
           multiple={multiple}
+          disabled={disabled}
           style={{ display: 'none' }}
           onChange={handleFileInputChange}
         />
@@ -181,9 +219,10 @@ export const DropZone: React.FC<DropZoneProps> = ({
         <button
           type="button"
           className="dropzone-btn"
+          disabled={disabled}
           onClick={(e) => {
             e.stopPropagation();
-            fileInputRef.current?.click();
+            if (!disabled) fileInputRef.current?.click();
           }}
         >
           {multiple ? <Plus size={16} /> : <FileText size={16} />}
@@ -227,18 +266,20 @@ export const DropZone: React.FC<DropZoneProps> = ({
                 {multiple && files.length > 1 && (
                   <>
                     <button
+                      type="button"
                       className="action-icon-btn"
                       onClick={() => handleMoveUp(idx)}
-                      disabled={idx === 0}
+                      disabled={disabled || idx === 0}
                       title="Pindahkan ke atas"
                       aria-label="Pindahkan ke atas"
                     >
                       <ArrowUp size={16} />
                     </button>
                     <button
+                      type="button"
                       className="action-icon-btn"
                       onClick={() => handleMoveDown(idx)}
-                      disabled={idx === files.length - 1}
+                      disabled={disabled || idx === files.length - 1}
                       title="Pindahkan ke bawah"
                       aria-label="Pindahkan ke bawah"
                     >
@@ -248,8 +289,10 @@ export const DropZone: React.FC<DropZoneProps> = ({
                 )}
 
                 <button
+                  type="button"
                   className="action-icon-btn delete"
                   onClick={() => handleRemoveFile(item.id)}
+                  disabled={disabled}
                   title="Hapus file"
                   aria-label="Hapus file"
                 >

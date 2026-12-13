@@ -14,10 +14,10 @@ export const ResultCard: React.FC<ResultCardProps> = ({
   onReset,
 }) => {
   const formatSize = (bytes: number) => {
-    if (bytes === 0) return '0 B';
+    if (bytes <= 0) return '0 B';
     const k = 1024;
     const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    const i = Math.min(Math.floor(Math.log(bytes) / Math.log(k)), sizes.length - 1);
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   };
 
@@ -74,7 +74,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
         <span><strong>Nama File:</strong> {result.fileName}</span>
         <span>•</span>
         <span><strong>Ukuran Hasil:</strong> {formatSize(result.fileSize)}</span>
-        {result.originalSize && (
+        {result.originalSize !== undefined && result.originalSize > 0 && (
           <>
             <span>•</span>
             {isEnlarged ? (

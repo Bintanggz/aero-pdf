@@ -7,7 +7,7 @@ import { pdfToImages } from '../../services/pdfService';
 import { safeRevokeUrl } from '../../utils/urlUtils';
 
 interface PdfToImageToolProps {
-  onPreviewPdf: (fileOrUrl: string | File) => void;
+  onPreviewPdf: (fileOrUrl: string | File, fileName?: string) => void;
   onError: (msg: string) => void;
 }
 
@@ -70,6 +70,7 @@ export const PdfToImageTool: React.FC<PdfToImageToolProps> = ({ onError }) => {
             onFilesChange={setFiles}
             acceptedTypes={['.pdf']}
             multiple={false}
+            disabled={isProcessing}
             title="Tarik & Jatuhkan File PDF ke Sini"
             description="Setiap halaman akan dikonversi menjadi gambar PNG beresolusi tinggi"
             onError={onError}
@@ -81,7 +82,8 @@ export const PdfToImageTool: React.FC<PdfToImageToolProps> = ({ onError }) => {
                 <FileImage size={18} /> Detail Konversi Gambar
               </h3>
               <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-                Dokumen <strong>{currentFile.name}</strong> memiliki <strong>{currentFile.pageCount || 1} halaman</strong>.
+                Dokumen <strong>{currentFile.name}</strong> memiliki{' '}
+                <strong>{currentFile.pageCount ? `${currentFile.pageCount} halaman` : 'beberapa halaman'}</strong>.
                 Seluruh halaman akan dirender dengan ketajaman 2x (retina display) ke format <code>.png</code> dan dikemas ke dalam satu file ZIP.
               </p>
             </div>

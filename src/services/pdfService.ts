@@ -1,6 +1,8 @@
-import { PDFDocument, degrees } from 'pdf-lib';
+import { PDFDocument, PDFArray, PDFDict, PDFName, degrees } from 'pdf-lib';
+import type { PDFPage, PDFObject } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import JSZip from 'jszip';
+import './pdfjsInit';
 import type {
   MergeOptions,
   SplitOptions,
@@ -12,6 +14,56 @@ import type {
 } from '../types';
 
 export type ProgressCallback = (progress: ProcessProgress) => void;
+
+/**
+ * Strip old digital signature widget annotations from a copied PDF page
+ */
+function stripSignatureAnnotations(page: PDFPage, doc: PDFDocument): void {
+  const annots = page.node.Annots();
+  if (!annots) return;
+
+  const keptRefs: PDFObject[] = [];
+  let removedAny = false;
+
+  for (let i = 0; i < annots.size(); i++) {
+    const rawEntry = annots.get(i);
+    const annotDict = doc.context.lookup(rawEntry);
+
+    if (annotDict instanceof PDFDict) {
+      const subtype = annotDict.lookup(PDFName.of('Subtype'));
+      if (subtype === PDFName.of('Widget')) {
+        const ft = annotDict.lookup(PDFName.of('FT'));
+        let isSignature = ft === PDFName.of('Sig');
+
+        if (!isSignature) {
+          const parent = annotDict.lookup(PDFName.of('Parent'));
+          if (parent instanceof PDFDict) {
+            isSignature = parent.lookup(PDFName.of('FT')) === PDFName.of('Sig');
+          }
+        }
+
+        if (isSignature) {
+          removedAny = true;
+          continue;
+        }
+      }
+    }
+
+    keptRefs.push(rawEntry);
+  }
+
+  if (!removedAny) return;
+
+  if (keptRefs.length === 0) {
+    page.node.delete(PDFName.of('Annots'));
+  } else {
+    const newAnnots = PDFArray.withContext(doc.context);
+    for (const ref of keptRefs) {
+      newAnnots.push(ref);
+    }
+    page.node.set(PDFName.of('Annots'), newAnnots);
+  }
+}
 
 /**
  * Handle errors when loading PDF with pdf-lib, detecting encrypted documents
@@ -39,6 +91,7 @@ async function loadPdfJsDocument(data: Uint8Array, fileName: string) {
   try {
     return await loadingTask.promise;
   } catch (err: any) {
+    await loadingTask.destroy().catch(() => {});
     const msg = err?.message?.toLowerCase() || '';
     if (err?.name === 'PasswordException' || msg.includes('password') || msg.includes('encrypt')) {
       throw new Error(
@@ -86,13 +139,19 @@ export function parsePageRange(rangeString: string, totalPages: number): number[
         throw new Error(`Format rentang tidak valid: "${token}". Gunakan format rentang dengan dua angka (contoh: 1-3).`);
       }
 
-      const [startStr, endStr] = parts;
-      if (!startStr.trim() || !endStr.trim()) {
+      const [rawStartStr, rawEndStr] = parts;
+      const startStr = rawStartStr.trim();
+      const endStr = rawEndStr.trim();
+      if (!startStr || !endStr) {
         throw new Error(`Format rentang tidak lengkap: "${token}". Halaman awal dan akhir harus diisi (contoh: 1-3).`);
       }
 
-      const start = parseInt(startStr.trim(), 10);
-      const end = parseInt(endStr.trim(), 10);
+      if (!/^\d+$/.test(startStr) || !/^\d+$/.test(endStr)) {
+        throw new Error(`Nomor halaman tidak valid pada rentang: "${token}". Gunakan angka saja tanpa spasi di antara digit.`);
+      }
+
+      const start = parseInt(startStr, 10);
+      const end = parseInt(endStr, 10);
 
       if (isNaN(start) || isNaN(end)) {
         throw new Error(`Nomor halaman tidak valid pada rentang: "${token}".`);
@@ -120,6 +179,9 @@ export function parsePageRange(rangeString: string, totalPages: number): number[
       }
       groups.push(pages);
     } else {
+      if (!/^\d+$/.test(token)) {
+        throw new Error(`Nomor halaman tidak valid: "${token}". Gunakan angka tunggal atau pisahkan dengan koma.`);
+      }
       const page = parseInt(token, 10);
       if (isNaN(page)) {
         throw new Error(`Nomor halaman tidak valid: "${token}".`);
@@ -177,7 +239,7 @@ export async function mergePdfs(
     const fileBuffer = await file.arrayBuffer();
     let srcPdf: PDFDocument;
     try {
-      srcPdf = await PDFDocument.load(fileBuffer, { ignoreEncryption: true });
+      srcPdf = await PDFDocument.load(fileBuffer);
     } catch (err: any) {
       handlePdfLibLoadError(err, file.name);
     }
@@ -188,6 +250,9 @@ export async function mergePdfs(
     const copiedPages = await mergedPdf.copyPages(srcPdf, pageIndices);
 
     for (const page of copiedPages) {
+      if (options.stripSignatures) {
+        stripSignatureAnnotations(page, mergedPdf);
+      }
       mergedPdf.addPage(page);
     }
   }
@@ -223,7 +288,7 @@ export async function splitPdf(
   const fileBuffer = await file.arrayBuffer();
   let srcPdf: PDFDocument;
   try {
-    srcPdf = await PDFDocument.load(fileBuffer, { ignoreEncryption: true });
+    srcPdf = await PDFDocument.load(fileBuffer);
   } catch (err: any) {
     handlePdfLibLoadError(err, file.name);
   }
@@ -242,12 +307,25 @@ export async function splitPdf(
       throw new Error('Pilih minimal 1 halaman untuk diekstrak.');
     }
 
+    // selectedPages are 1-indexed; filter bounds and deduplicate while preserving order
+    const seen = new Set<number>();
+    const zeroIndexed: number[] = [];
+    for (const p of options.selectedPages) {
+      if (p >= 1 && p <= totalPages) {
+        const idx = p - 1;
+        if (!seen.has(idx)) {
+          seen.add(idx);
+          zeroIndexed.push(idx);
+        }
+      }
+    }
+
+    if (zeroIndexed.length === 0) {
+      throw new Error('Tidak ada halaman valid yang dipilih untuk diekstrak.');
+    }
+
     onProgress?.({ percentage: 35, statusText: 'Mengekstrak halaman terpilih...' });
     const newPdf = await PDFDocument.create();
-    // selectedPages are 1-indexed, convert to 0-indexed
-    const zeroIndexed = options.selectedPages
-      .filter((p) => p >= 1 && p <= totalPages)
-      .map((p) => p - 1);
 
     const copiedPages = await newPdf.copyPages(srcPdf, zeroIndexed);
     copiedPages.forEach((p) => newPdf.addPage(p));
@@ -312,6 +390,7 @@ export async function splitPdf(
 
     onProgress?.({ percentage: 90, statusText: 'Mengompresi file ZIP...' });
     const zipBlob = await zip.generateAsync({ type: 'blob' });
+    const extractedPagesCount = groups.reduce((sum, g) => sum + g.length, 0);
 
     onProgress?.({ percentage: 100, statusText: 'Pemecahan ZIP selesai!' });
     return {
@@ -319,13 +398,13 @@ export async function splitPdf(
       fileName: `${baseName}_split_parts.zip`,
       fileSize: zipBlob.size,
       downloadUrl: URL.createObjectURL(zipBlob),
-      pagesCount: totalPages,
+      pagesCount: extractedPagesCount,
       isZip: true,
     };
   }
 
   // Mode: Fixed Interval
-  const interval = Math.max(1, options.interval || 1);
+  const interval = Math.max(1, Math.floor(Number(options.interval) || 1));
   const zip = new JSZip();
   let partNumber = 1;
 
@@ -388,72 +467,86 @@ export async function compressPdf(
   compressedDoc.setCreator('AeroPDF Studio');
   compressedDoc.setProducer('AeroPDF Optimizer Engine');
 
-  for (let pageNum = 1; pageNum <= numPages; pageNum++) {
-    const percent = Math.round(10 + (pageNum / numPages) * 75);
-    onProgress?.({
-      percentage: percent,
-      statusText: `Mengompresi halaman ${pageNum} dari ${numPages}...`,
-      step: pageNum,
-      totalSteps: numPages,
-    });
+  try {
+    for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+      const percent = Math.round(10 + (pageNum / numPages) * 75);
+      onProgress?.({
+        percentage: percent,
+        statusText: `Mengompresi halaman ${pageNum} dari ${numPages}...`,
+        step: pageNum,
+        totalSteps: numPages,
+      });
 
-    const page = await pdf.getPage(pageNum);
-    const viewport = page.getViewport({ scale });
+      let page: any = null;
+      const canvas = document.createElement('canvas');
 
-    const canvas = document.createElement('canvas');
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas 2D context tidak tersedia.');
+      try {
+        page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale });
 
-    // White background
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas 2D context tidak tersedia.');
 
-    await (page.render({
-      canvasContext: ctx,
-      viewport,
-      intent: 'print',
-      canvas,
-    } as any)).promise;
+        // White background
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Apply grayscale filter if requested
-    if (options.grayscale) {
-      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const data = imgData.data;
-      for (let i = 0; i < data.length; i += 4) {
-        const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-        data[i] = gray;
-        data[i + 1] = gray;
-        data[i + 2] = gray;
+        await (page.render({
+          canvasContext: ctx,
+          viewport,
+          intent: 'print',
+          canvas,
+        } as any)).promise;
+
+        // Apply grayscale filter if requested
+        if (options.grayscale) {
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const data = imgData.data;
+          for (let i = 0; i < data.length; i += 4) {
+            const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+            data[i] = gray;
+            data[i + 1] = gray;
+            data[i + 2] = gray;
+          }
+          ctx.putImageData(imgData, 0, 0);
+        }
+
+        // Convert directly to Blob to avoid massive string serialization in memory
+        const imgBlob = await new Promise<Blob | null>((resolve) => {
+          canvas.toBlob((b) => resolve(b), 'image/jpeg', jpegQuality);
+        });
+        if (!imgBlob) throw new Error(`Gagal merender kompresi pada halaman ${pageNum}.`);
+
+        const imgBytes = await imgBlob.arrayBuffer();
+        const embeddedImage = await compressedDoc.embedJpg(imgBytes);
+
+        // Get original page aspect ratio & dimensions in points (72 DPI points)
+        const originalViewport = page.getViewport({ scale: 1 });
+        const newPage = compressedDoc.addPage([originalViewport.width, originalViewport.height]);
+
+        newPage.drawImage(embeddedImage, {
+          x: 0,
+          y: 0,
+          width: originalViewport.width,
+          height: originalViewport.height,
+        });
+      } finally {
+        // Cleanup page and canvas memory immediately to prevent memory ballooning
+        if (page) {
+          try {
+            page.cleanup();
+          } catch {
+            // ignore
+          }
+        }
+        canvas.width = 0;
+        canvas.height = 0;
       }
-      ctx.putImageData(imgData, 0, 0);
     }
-
-    // Convert directly to Blob to avoid massive string serialization in memory
-    const imgBlob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((b) => resolve(b), 'image/jpeg', jpegQuality);
-    });
-    if (!imgBlob) throw new Error(`Gagal merender kompresi pada halaman ${pageNum}.`);
-
-    const imgBytes = await imgBlob.arrayBuffer();
-    const embeddedImage = await compressedDoc.embedJpg(imgBytes);
-
-    // Get original page aspect ratio & dimensions in points (72 DPI points)
-    const originalViewport = page.getViewport({ scale: 1 });
-    const newPage = compressedDoc.addPage([originalViewport.width, originalViewport.height]);
-
-    newPage.drawImage(embeddedImage, {
-      x: 0,
-      y: 0,
-      width: originalViewport.width,
-      height: originalViewport.height,
-    });
-
-    // Cleanup page and canvas memory immediately to prevent memory ballooning
-    page.cleanup();
-    canvas.width = 0;
-    canvas.height = 0;
+  } finally {
+    await pdf.loadingTask.destroy().catch(() => {});
   }
 
   onProgress?.({ percentage: 90, statusText: 'Mengemas & membersihkan struktur PDF...' });
@@ -462,13 +555,15 @@ export async function compressPdf(
   const blob = new Blob([compressedBytes as any], { type: 'application/pdf' });
   const downloadUrl = URL.createObjectURL(blob);
 
-  const isEnlarged = blob.size > originalSize;
-  const enlargedPercentage = isEnlarged
-    ? Math.round(((blob.size - originalSize) / originalSize) * 100)
-    : 0;
-  const savings = !isEnlarged
-    ? Math.max(0, Math.round(((originalSize - blob.size) / originalSize) * 100))
-    : 0;
+  const isEnlarged = originalSize > 0 && blob.size > originalSize;
+  const enlargedPercentage =
+    isEnlarged && originalSize > 0
+      ? Math.round(((blob.size - originalSize) / originalSize) * 100)
+      : 0;
+  const savings =
+    !isEnlarged && originalSize > 0
+      ? Math.max(0, Math.round(((originalSize - blob.size) / originalSize) * 100))
+      : 0;
 
   onProgress?.({ percentage: 100, statusText: 'Kompresi berhasil selesai!' });
 
@@ -630,28 +725,59 @@ async function embedViaCanvas(file: File, doc: PDFDocument) {
   return new Promise<any>((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
-    img.onload = async () => {
+
+    img.onload = () => {
       URL.revokeObjectURL(url);
       const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth || img.width;
-      canvas.height = img.naturalHeight || img.height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return reject(new Error('Canvas 2D unavailable'));
-      ctx.drawImage(img, 0, 0);
+      try {
+        const width = img.naturalWidth || img.width;
+        const height = img.naturalHeight || img.height;
+        if (width <= 0 || height <= 0) {
+          canvas.width = 0;
+          canvas.height = 0;
+          reject(new Error(`Dimensi gambar "${file.name}" tidak valid.`));
+          return;
+        }
 
-      canvas.toBlob(async (blob) => {
-        if (!blob) return reject(new Error('Canvas toBlob failed'));
-        const pngBuffer = await blob.arrayBuffer();
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          canvas.width = 0;
+          canvas.height = 0;
+          reject(new Error('Canvas 2D unavailable'));
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+
+        canvas.toBlob(async (blob) => {
+          try {
+            if (!blob) {
+              throw new Error(`Gagal mengekspor gambar "${file.name}" ke PNG.`);
+            }
+            const pngBuffer = await blob.arrayBuffer();
+            const embedded = await doc.embedPng(pngBuffer);
+            resolve(embedded);
+          } catch (err) {
+            reject(err);
+          } finally {
+            canvas.width = 0;
+            canvas.height = 0;
+          }
+        }, 'image/png');
+      } catch (err) {
         canvas.width = 0;
         canvas.height = 0;
-        const embedded = await doc.embedPng(pngBuffer);
-        resolve(embedded);
-      }, 'image/png');
+        reject(err);
+      }
     };
-    img.onerror = (e) => {
+
+    img.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(e);
+      reject(new Error(`Gagal memuat gambar "${file.name}". Pastikan file gambar valid dan tidak rusak.`));
     };
+
     img.src = url;
   });
 }
@@ -669,7 +795,7 @@ export async function rotatePdf(
   const buffer = await file.arrayBuffer();
   let pdfDoc: PDFDocument;
   try {
-    pdfDoc = await PDFDocument.load(buffer, { ignoreEncryption: true });
+    pdfDoc = await PDFDocument.load(buffer);
   } catch (err: any) {
     handlePdfLibLoadError(err, file.name);
   }
@@ -679,6 +805,7 @@ export async function rotatePdf(
 
   onProgress?.({ percentage: 40, statusText: `Memutar halaman sebesar ${options.angle}°...` });
 
+  let rotatedCount = 0;
   pages.forEach((page, idx) => {
     const pageNum = idx + 1;
     let shouldRotate = false;
@@ -695,9 +822,15 @@ export async function rotatePdf(
 
     if (shouldRotate) {
       const currentRotation = page.getRotation().angle;
-      page.setRotation(degrees((currentRotation + options.angle) % 360));
+      const nextAngle = (((currentRotation + options.angle) % 360) + 360) % 360;
+      page.setRotation(degrees(nextAngle));
+      rotatedCount++;
     }
   });
+
+  if (rotatedCount === 0) {
+    throw new Error('Tidak ada halaman yang memenuhi kriteria rotasi pada dokumen ini.');
+  }
 
   onProgress?.({ percentage: 80, statusText: 'Menyimpan rotasi halaman...' });
 
@@ -731,49 +864,63 @@ export async function pdfToImages(
   const zip = new JSZip();
   const baseName = file.name.replace(/\.pdf$/i, '');
 
-  for (let pageNum = 1; pageNum <= numPages; pageNum++) {
-    const percent = Math.round(10 + (pageNum / numPages) * 75);
-    onProgress?.({
-      percentage: percent,
-      statusText: `Merender halaman ${pageNum} dari ${numPages} ke gambar...`,
-      step: pageNum,
-      totalSteps: numPages,
-    });
+  try {
+    for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+      const percent = Math.round(10 + (pageNum / numPages) * 75);
+      onProgress?.({
+        percentage: percent,
+        statusText: `Merender halaman ${pageNum} dari ${numPages} ke gambar...`,
+        step: pageNum,
+        totalSteps: numPages,
+      });
 
-    const page = await pdf.getPage(pageNum);
-    // 2.0 scale for crisp, readable 150-200 DPI images
-    const viewport = page.getViewport({ scale: 2.0 });
+      let page: any = null;
+      const canvas = document.createElement('canvas');
 
-    const canvas = document.createElement('canvas');
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas 2D unavailable');
+      try {
+        page = await pdf.getPage(pageNum);
+        // 2.0 scale for crisp, readable 150-200 DPI images
+        const viewport = page.getViewport({ scale: 2.0 });
 
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas 2D unavailable');
 
-    await (page.render({
-      canvasContext: ctx,
-      viewport,
-      intent: 'print',
-      canvas,
-    } as any)).promise;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Convert directly to Blob to avoid massive string serialization in memory
-    const imgBlob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((b) => resolve(b), 'image/png');
-    });
-    if (!imgBlob) throw new Error(`Gagal merender halaman ${pageNum} ke gambar.`);
+        await (page.render({
+          canvasContext: ctx,
+          viewport,
+          intent: 'print',
+          canvas,
+        } as any)).promise;
 
-    const imgBuffer = await imgBlob.arrayBuffer();
-    const pagePadded = String(pageNum).padStart(3, '0');
-    zip.file(`${baseName}_page_${pagePadded}.png`, imgBuffer);
+        // Convert directly to Blob to avoid massive string serialization in memory
+        const imgBlob = await new Promise<Blob | null>((resolve) => {
+          canvas.toBlob((b) => resolve(b), 'image/png');
+        });
+        if (!imgBlob) throw new Error(`Gagal merender halaman ${pageNum} ke gambar.`);
 
-    // Free canvas bitmap and PDF.js page resources immediately
-    page.cleanup();
-    canvas.width = 0;
-    canvas.height = 0;
+        const imgBuffer = await imgBlob.arrayBuffer();
+        const pagePadded = String(pageNum).padStart(3, '0');
+        zip.file(`${baseName}_page_${pagePadded}.png`, imgBuffer);
+      } finally {
+        // Free canvas bitmap and PDF.js page resources immediately
+        if (page) {
+          try {
+            page.cleanup();
+          } catch {
+            // ignore
+          }
+        }
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    }
+  } finally {
+    await pdf.loadingTask.destroy().catch(() => {});
   }
 
   onProgress?.({ percentage: 90, statusText: 'Mengemas gambar ke file ZIP...' });

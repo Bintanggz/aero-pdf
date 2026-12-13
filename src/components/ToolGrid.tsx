@@ -47,6 +47,12 @@ export const ToolGrid: React.FC<ToolGridProps> = ({ tools, onSelectTool }) => {
             className="tool-card"
             style={{ '--card-accent': tool.accentColor } as React.CSSProperties}
             onClick={() => onSelectTool(tool)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onSelectTool(tool);
+              }
+            }}
             role="button"
             tabIndex={0}
           >

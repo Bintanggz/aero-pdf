@@ -34,7 +34,18 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="app-header">
       <div className="header-inner">
         {/* Brand */}
-        <div className="brand-wrapper" onClick={onLogoClick} role="button" tabIndex={0}>
+        <div
+          className="brand-wrapper"
+          onClick={onLogoClick}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onLogoClick();
+            }
+          }}
+          role="button"
+          tabIndex={0}
+        >
           <img src="/logo.svg" alt="AeroPDF Logo" className="brand-logo" />
           <div className="brand-text">
             <span className="brand-title">AeroPDF</span>

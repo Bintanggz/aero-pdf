@@ -7,7 +7,7 @@ import { rotatePdf } from '../../services/pdfService';
 import { safeRevokeUrl } from '../../utils/urlUtils';
 
 interface RotateToolProps {
-  onPreviewPdf: (fileOrUrl: string | File) => void;
+  onPreviewPdf: (fileOrUrl: string | File, fileName?: string) => void;
   onError: (msg: string) => void;
 }
 
@@ -23,6 +23,7 @@ export const RotateTool: React.FC<RotateToolProps> = ({ onPreviewPdf, onError })
   const [result, setResult] = useState<ProcessResult | null>(null);
 
   const resultUrlRef = useRef<string | null>(null);
+  const prevFileIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     resultUrlRef.current = result?.downloadUrl || null;
@@ -35,7 +36,18 @@ export const RotateTool: React.FC<RotateToolProps> = ({ onPreviewPdf, onError })
   }, []);
 
   const currentFile = files[0];
-  const totalPages = currentFile?.pageCount || 1;
+  const currentFileId = currentFile?.id ?? null;
+  const isScanningPages = Boolean(
+    currentFile && currentFile.status === 'pending' && currentFile.pageCount === undefined
+  );
+  const totalPages = currentFile?.pageCount ?? 0;
+
+  useEffect(() => {
+    if (prevFileIdRef.current !== currentFileId) {
+      prevFileIdRef.current = currentFileId;
+      setOptions((prev) => ({ ...prev, selectedPages: [] }));
+    }
+  }, [currentFileId]);
 
   const togglePageSelection = (pageNum: number) => {
     const currentList = options.selectedPages || [];
@@ -104,6 +116,7 @@ export const RotateTool: React.FC<RotateToolProps> = ({ onPreviewPdf, onError })
             onFilesChange={setFiles}
             acceptedTypes={['.pdf']}
             multiple={false}
+            disabled={isProcessing}
             title="Tarik & Jatuhkan File PDF ke Sini"
             description="Pilih dokumen PDF yang orientasi halamannya ingin diputar"
             onError={onError}
@@ -176,46 +189,72 @@ export const RotateTool: React.FC<RotateToolProps> = ({ onPreviewPdf, onError })
                 <div className="options-group">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                     <label className="options-label" style={{ marginBottom: 0 }}>
-                      Klik Halaman yang Ingin Diputar (Total: {totalPages} Halaman):
+                      {isScanningPages
+                        ? 'Memindai jumlah halaman dokumen...'
+                        : totalPages > 0
+                          ? `Klik Halaman yang Ingin Diputar (Total: ${totalPages} Halaman):`
+                          : 'Klik Halaman yang Ingin Diputar:'}
                     </label>
                     <div style={{ display: 'flex', gap: '8px' }}>
-                      <button className="radio-pill" onClick={selectAllPages} style={{ padding: '4px 10px', fontSize: '0.75rem' }}>
+                      <button
+                        type="button"
+                        className="radio-pill"
+                        onClick={selectAllPages}
+                        disabled={totalPages === 0}
+                        style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+                      >
                         Pilih Semua
                       </button>
-                      <button className="radio-pill" onClick={deselectAllPages} style={{ padding: '4px 10px', fontSize: '0.75rem' }}>
+                      <button
+                        type="button"
+                        className="radio-pill"
+                        onClick={deselectAllPages}
+                        disabled={totalPages === 0}
+                        style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+                      >
                         Hapus Pilihan
                       </button>
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', maxHeight: '200px', overflowY: 'auto', padding: '8px', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => {
-                      const isSelected = options.selectedPages?.includes(p) || false;
-                      return (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => togglePageSelection(p)}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '6px 12px',
-                            borderRadius: '6px',
-                            background: isSelected ? 'var(--accent-primary)' : 'var(--bg-input)',
-                            color: isSelected ? '#ffffff' : 'var(--text-secondary)',
-                            border: `1px solid ${isSelected ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
-                            fontSize: '0.85rem',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {isSelected ? <CheckSquare size={14} /> : <Square size={14} />}
-                          <span>Hal {p}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {isScanningPages ? (
+                    <div style={{ padding: '12px', fontSize: '0.85rem', color: 'var(--text-muted)', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
+                      Memindai daftar halaman dokumen...
+                    </div>
+                  ) : totalPages === 0 ? (
+                    <div style={{ padding: '12px', fontSize: '0.85rem', color: 'var(--text-muted)', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
+                      Daftar halaman tidak dapat dipratinjau untuk dokumen ini. Gunakan opsi Semua Halaman, Ganjil, atau Genap.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', maxHeight: '200px', overflowY: 'auto', padding: '8px', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
+                      {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => {
+                        const isSelected = options.selectedPages?.includes(p) || false;
+                        return (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() => togglePageSelection(p)}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              padding: '6px 12px',
+                              borderRadius: '6px',
+                              background: isSelected ? 'var(--accent-primary)' : 'var(--bg-input)',
+                              color: isSelected ? '#ffffff' : 'var(--text-secondary)',
+                              border: `1px solid ${isSelected ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
+                              fontSize: '0.85rem',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {isSelected ? <CheckSquare size={14} /> : <Square size={14} />}
+                            <span>Hal {p}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -260,7 +299,7 @@ export const RotateTool: React.FC<RotateToolProps> = ({ onPreviewPdf, onError })
       {result && (
         <ResultCard
           result={result}
-          onPreview={() => onPreviewPdf(result.downloadUrl)}
+          onPreview={() => onPreviewPdf(result.downloadUrl, result.fileName)}
           onReset={handleReset}
         />
       )}

@@ -7,7 +7,7 @@ import { imagesToPdf } from '../../services/pdfService';
 import { safeRevokeUrl } from '../../utils/urlUtils';
 
 interface ImageToPdfToolProps {
-  onPreviewPdf: (fileOrUrl: string | File) => void;
+  onPreviewPdf: (fileOrUrl: string | File, fileName?: string) => void;
   onError: (msg: string) => void;
 }
 
@@ -75,6 +75,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onPreviewPdf, on
             onFilesChange={setFiles}
             acceptedTypes={['.jpg', '.jpeg', '.png', '.webp', '.svg', '.bmp']}
             multiple={true}
+            disabled={isProcessing}
             title="Tarik & Jatuhkan Gambar ke Sini"
             description="Pilih foto atau gambar (JPG, PNG, WebP) untuk dijadikan PDF"
             onError={onError}
@@ -223,7 +224,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onPreviewPdf, on
       {result && (
         <ResultCard
           result={result}
-          onPreview={() => onPreviewPdf(result.downloadUrl)}
+          onPreview={() => onPreviewPdf(result.downloadUrl, result.fileName)}
           onReset={handleReset}
         />
       )}

@@ -7,7 +7,7 @@ import { splitPdf } from '../../services/pdfService';
 import { safeRevokeUrl } from '../../utils/urlUtils';
 
 interface SplitToolProps {
-  onPreviewPdf: (fileOrUrl: string | File) => void;
+  onPreviewPdf: (fileOrUrl: string | File, fileName?: string) => void;
   onError: (msg: string) => void;
 }
 
@@ -24,6 +24,8 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
   const [result, setResult] = useState<ProcessResult | null>(null);
 
   const resultUrlRef = useRef<string | null>(null);
+  const prevFileIdRef = useRef<string | null>(null);
+  const lastAutoConfiguredFileIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     resultUrlRef.current = result?.downloadUrl || null;
@@ -36,7 +38,42 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
   }, []);
 
   const currentFile = files[0];
-  const totalPages = currentFile?.pageCount || 0;
+  const currentFileId = currentFile?.id ?? null;
+  const currentFilePageCount = currentFile?.pageCount;
+  const isScanningPages = Boolean(
+    currentFile && currentFile.status === 'pending' && currentFile.pageCount === undefined
+  );
+  const totalPages = currentFile?.pageCount ?? 0;
+
+  // Reset per-file selections and auto-adjust default range when a new file's pageCount resolves
+  useEffect(() => {
+    if (prevFileIdRef.current !== currentFileId) {
+      prevFileIdRef.current = currentFileId;
+      if (!currentFileId) {
+        lastAutoConfiguredFileIdRef.current = null;
+      }
+      setOptions((prev) => ({
+        ...prev,
+        interval: 1,
+        selectedPages: [],
+      }));
+    }
+
+    if (
+      currentFileId &&
+      currentFilePageCount !== undefined &&
+      currentFilePageCount > 0 &&
+      lastAutoConfiguredFileIdRef.current !== currentFileId
+    ) {
+      lastAutoConfiguredFileIdRef.current = currentFileId;
+      const defaultRange =
+        currentFilePageCount === 1 ? '1' : `1-${Math.min(2, currentFilePageCount)}`;
+      setOptions((prev) => ({
+        ...prev,
+        rangeString: defaultRange,
+      }));
+    }
+  }, [currentFileId, currentFilePageCount]);
 
   const togglePageSelection = (pageNum: number) => {
     const exists = options.selectedPages.includes(pageNum);
@@ -100,6 +137,7 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
             onFilesChange={setFiles}
             acceptedTypes={['.pdf']}
             multiple={false}
+            disabled={isProcessing}
             title="Tarik & Jatuhkan File PDF ke Sini"
             description="Pilih file PDF yang ingin dipecah halamannya"
             onError={onError}
@@ -140,7 +178,11 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
               {options.mode === 'range' && (
                 <div className="options-group">
                   <label className="options-label">
-                    Masukkan Rentang Halaman (Total: {totalPages} halaman):
+                    {isScanningPages
+                      ? 'Masukkan Rentang Halaman (Memindai jumlah halaman...):'
+                      : totalPages > 0
+                        ? `Masukkan Rentang Halaman (Total: ${totalPages} halaman):`
+                        : 'Masukkan Rentang Halaman:'}
                   </label>
                   <input
                     type="text"
@@ -163,14 +205,23 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
                     <input
                       type="number"
                       min={1}
-                      max={Math.max(1, totalPages)}
+                      max={Math.max(1, totalPages || 9999)}
                       className="form-input"
                       style={{ maxWidth: '140px' }}
                       value={options.interval}
-                      onChange={(e) => setOptions({ ...options, interval: parseInt(e.target.value, 10) || 1 })}
+                      onChange={(e) => {
+                        const parsed = parseInt(e.target.value, 10) || 1;
+                        const clamped =
+                          totalPages > 0 ? Math.max(1, Math.min(totalPages, parsed)) : Math.max(1, parsed);
+                        setOptions({ ...options, interval: clamped });
+                      }}
                     />
                     <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                      Halaman per file (akan menghasilkan sekitar {Math.ceil(totalPages / Math.max(1, options.interval))} file dalam ZIP)
+                      {isScanningPages
+                        ? 'Halaman per file (Memindai jumlah halaman...)'
+                        : totalPages > 0
+                          ? `Halaman per file (akan menghasilkan sekitar ${Math.ceil(totalPages / Math.max(1, options.interval))} file dalam ZIP)`
+                          : 'Halaman per file (akan dikemas dalam file ZIP)'}
                     </span>
                   </div>
                 </div>
@@ -184,42 +235,64 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
                       Klik Halaman yang Ingin Diambil:
                     </label>
                     <div style={{ display: 'flex', gap: '8px' }}>
-                      <button className="radio-pill" onClick={selectAllPages} style={{ padding: '4px 10px', fontSize: '0.75rem' }}>
+                      <button
+                        type="button"
+                        className="radio-pill"
+                        onClick={selectAllPages}
+                        disabled={totalPages === 0}
+                        style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+                      >
                         Pilih Semua
                       </button>
-                      <button className="radio-pill" onClick={deselectAllPages} style={{ padding: '4px 10px', fontSize: '0.75rem' }}>
+                      <button
+                        type="button"
+                        className="radio-pill"
+                        onClick={deselectAllPages}
+                        disabled={totalPages === 0}
+                        style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+                      >
                         Hapus Pilihan
                       </button>
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', maxHeight: '200px', overflowY: 'auto', padding: '8px', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => {
-                      const isSelected = options.selectedPages.includes(p);
-                      return (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => togglePageSelection(p)}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '6px 12px',
-                            borderRadius: '6px',
-                            background: isSelected ? 'var(--accent-primary)' : 'var(--bg-input)',
-                            color: isSelected ? '#ffffff' : 'var(--text-secondary)',
-                            border: `1px solid ${isSelected ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
-                            fontSize: '0.85rem',
-                            fontWeight: 600,
-                          }}
-                        >
-                          {isSelected ? <CheckSquare size={14} /> : <Square size={14} />}
-                          <span>Hal {p}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {isScanningPages ? (
+                    <div style={{ padding: '12px', fontSize: '0.85rem', color: 'var(--text-muted)', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
+                      Memindai daftar halaman dokumen...
+                    </div>
+                  ) : totalPages === 0 ? (
+                    <div style={{ padding: '12px', fontSize: '0.85rem', color: 'var(--text-muted)', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
+                      Daftar halaman tidak dapat dipratinjau untuk dokumen ini. Gunakan mode Rentang Halaman Kustom atau Interval Tetap.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', maxHeight: '200px', overflowY: 'auto', padding: '8px', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
+                      {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => {
+                        const isSelected = options.selectedPages.includes(p);
+                        return (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() => togglePageSelection(p)}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              padding: '6px 12px',
+                              borderRadius: '6px',
+                              background: isSelected ? 'var(--accent-primary)' : 'var(--bg-input)',
+                              color: isSelected ? '#ffffff' : 'var(--text-secondary)',
+                              border: `1px solid ${isSelected ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
+                              fontSize: '0.85rem',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {isSelected ? <CheckSquare size={14} /> : <Square size={14} />}
+                            <span>Hal {p}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -265,7 +338,7 @@ export const SplitTool: React.FC<SplitToolProps> = ({ onPreviewPdf, onError }) =
       {result && (
         <ResultCard
           result={result}
-          onPreview={!result.isZip ? () => onPreviewPdf(result.downloadUrl) : undefined}
+          onPreview={!result.isZip ? () => onPreviewPdf(result.downloadUrl, result.fileName) : undefined}
           onReset={handleReset}
         />
       )}

@@ -7,7 +7,7 @@ import { mergePdfs } from '../../services/pdfService';
 import { safeRevokeUrl } from '../../utils/urlUtils';
 
 interface MergeToolProps {
-  onPreviewPdf: (fileOrUrl: string | File) => void;
+  onPreviewPdf: (fileOrUrl: string | File, fileName?: string) => void;
   onError: (msg: string) => void;
 }
 
@@ -34,17 +34,15 @@ export const MergeTool: React.FC<MergeToolProps> = ({ onPreviewPdf, onError }) =
   }, []);
 
   const handleSortAsc = () => {
-    const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name));
-    setFiles(sorted);
+    setFiles((prev) => [...prev].sort((a, b) => a.name.localeCompare(b.name)));
   };
 
   const handleSortDesc = () => {
-    const sorted = [...files].sort((a, b) => b.name.localeCompare(a.name));
-    setFiles(sorted);
+    setFiles((prev) => [...prev].sort((a, b) => b.name.localeCompare(a.name)));
   };
 
   const handleReverse = () => {
-    setFiles([...files].reverse());
+    setFiles((prev) => [...prev].reverse());
   };
 
   const handleExecute = async () => {
@@ -88,6 +86,7 @@ export const MergeTool: React.FC<MergeToolProps> = ({ onPreviewPdf, onError }) =
             onFilesChange={setFiles}
             acceptedTypes={['.pdf']}
             multiple={true}
+            disabled={isProcessing}
             title="Tarik & Jatuhkan File PDF ke Sini"
             description="Pilih 2 atau lebih file PDF untuk digabungkan menjadi 1 file rapi"
             onError={onError}
@@ -99,13 +98,13 @@ export const MergeTool: React.FC<MergeToolProps> = ({ onPreviewPdf, onError }) =
               <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                 <ArrowUpDown size={14} /> Urutkan:
               </span>
-              <button className="radio-pill" onClick={handleSortAsc}>
+              <button type="button" className="radio-pill" onClick={handleSortAsc} disabled={isProcessing}>
                 Nama A &rarr; Z
               </button>
-              <button className="radio-pill" onClick={handleSortDesc}>
+              <button type="button" className="radio-pill" onClick={handleSortDesc} disabled={isProcessing}>
                 Nama Z &rarr; A
               </button>
-              <button className="radio-pill" onClick={handleReverse}>
+              <button type="button" className="radio-pill" onClick={handleReverse} disabled={isProcessing}>
                 Balik Urutan
               </button>
             </div>
@@ -190,7 +189,7 @@ export const MergeTool: React.FC<MergeToolProps> = ({ onPreviewPdf, onError }) =
       {result && (
         <ResultCard
           result={result}
-          onPreview={() => onPreviewPdf(result.downloadUrl)}
+          onPreview={() => onPreviewPdf(result.downloadUrl, result.fileName)}
           onReset={handleReset}
         />
       )}

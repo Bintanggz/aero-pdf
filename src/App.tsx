@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import './App.css';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
 import { CategoryNav } from './components/CategoryNav';
@@ -18,22 +19,27 @@ export function App() {
   const [activeCategory, setActiveCategory] = useState<ToolCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewFileName, setPreviewFileName] = useState<string | undefined>(undefined);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const previewCreatedUrlRef = useRef<string | null>(null);
+  const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   // Apply theme attribute to root
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  // Cleanup any self-created preview URL when App unmounts
+  // Cleanup any self-created preview URL and toast timers when App unmounts
   useEffect(() => {
+    const timers = toastTimersRef.current;
     return () => {
       if (previewCreatedUrlRef.current) {
         safeRevokeUrl(previewCreatedUrlRef.current);
         previewCreatedUrlRef.current = null;
       }
+      timers.forEach((timerId) => clearTimeout(timerId));
+      timers.clear();
     };
   }, []);
 
@@ -41,41 +47,58 @@ export function App() {
     setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
   };
 
-  const addToast = (message: string, type: 'error' | 'success' = 'error') => {
+  const removeToast = useCallback((id: string) => {
+    const timerId = toastTimersRef.current.get(id);
+    if (timerId !== undefined) {
+      clearTimeout(timerId);
+      toastTimersRef.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const addToast = useCallback((message: string, type: 'error' | 'success' = 'error') => {
     const id = `${Date.now()}_${Math.random()}`;
     setToasts((prev) => [...prev, { id, type, message }]);
 
     // Auto dismiss after 4.5 seconds
-    setTimeout(() => {
+    const timerId = setTimeout(() => {
+      toastTimersRef.current.delete(id);
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4500);
-  };
+    toastTimersRef.current.set(id, timerId);
+  }, []);
 
-  const removeToast = (id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
+  const handleError = useCallback(
+    (msg: string) => {
+      addToast(msg, 'error');
+    },
+    [addToast]
+  );
 
-  const handlePreviewPdf = (fileOrUrl: string | File) => {
+  const handlePreviewPdf = useCallback((fileOrUrl: string | File, fileName?: string) => {
     if (previewCreatedUrlRef.current) {
       safeRevokeUrl(previewCreatedUrlRef.current);
       previewCreatedUrlRef.current = null;
     }
     if (typeof fileOrUrl === 'string') {
+      setPreviewFileName(fileName);
       setPreviewUrl(fileOrUrl);
     } else {
       const objUrl = URL.createObjectURL(fileOrUrl);
       previewCreatedUrlRef.current = objUrl;
+      setPreviewFileName(fileName || fileOrUrl.name);
       setPreviewUrl(objUrl);
     }
-  };
+  }, []);
 
-  const handleClosePreview = () => {
+  const handleClosePreview = useCallback(() => {
     setPreviewUrl(null);
+    setPreviewFileName(undefined);
     if (previewCreatedUrlRef.current) {
       safeRevokeUrl(previewCreatedUrlRef.current);
       previewCreatedUrlRef.current = null;
     }
-  };
+  }, []);
 
   // Filtered tools based on search and active category
   const filteredTools = useMemo(() => {
@@ -97,10 +120,19 @@ export function App() {
       {/* Top Header */}
       <Header
         searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={(query) => {
+          setSearchQuery(query);
+          if (selectedTool && query.trim() !== '') {
+            setSelectedTool(null);
+            handleClosePreview();
+          }
+        }}
         theme={theme}
         onToggleTheme={toggleTheme}
-        onLogoClick={() => setSelectedTool(null)}
+        onLogoClick={() => {
+          setSelectedTool(null);
+          handleClosePreview();
+        }}
       />
 
       <main className="app-container">
@@ -108,9 +140,12 @@ export function App() {
           /* Active Tool Workspace */
           <ToolWorkspace
             tool={selectedTool}
-            onBack={() => setSelectedTool(null)}
+            onBack={() => {
+              setSelectedTool(null);
+              handleClosePreview();
+            }}
             onPreviewPdf={handlePreviewPdf}
-            onError={(msg) => addToast(msg, 'error')}
+            onError={handleError}
           />
         ) : (
           /* Dashboard Home */
@@ -158,6 +193,7 @@ export function App() {
       {/* PDF Modal Viewer */}
       <PdfViewerModal
         url={previewUrl}
+        fileName={previewFileName}
         onClose={handleClosePreview}
       />
 
