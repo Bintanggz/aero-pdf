@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useEffectEvent, useRef } from 'react';
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react';
 import { DropZone } from '../DropZone';
 import type { UploadedFileItem } from '../../types';
@@ -238,6 +238,32 @@ export const ViewerTool: React.FC<ViewerToolProps> = ({ onError }) => {
         zoomScale: Math.max(0.6, Math.round((baseZoom - 0.2) * 10) / 10),
       };
     });
+
+  const handlePageKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    if (event.defaultPrevented || event.isComposing) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))) {
+      return;
+    }
+
+    if (event.key === 'ArrowLeft' && currentPage > 1) {
+      event.preventDefault();
+      handlePrev();
+    } else if (event.key === 'ArrowRight' && currentPage < totalPages) {
+      event.preventDefault();
+      handleNext();
+    }
+  });
+
+  useEffect(() => {
+    if (!pdfDoc || totalPages <= 1) return;
+    const onKeyDown = (event: KeyboardEvent) => handlePageKey(event);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pdfDoc, totalPages]);
 
   const handleCloseDocument = () => {
     setDocState(null);
